@@ -238,3 +238,31 @@ export function makeImagePdf({ images = [], content = "", media = [0, 0, 100, 10
 export function rawImage({ width, height, bits = 8, space = "/DeviceRGB", samples, extra = "" }) {
   return { dict: `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent ${bits} /ColorSpace ${space} ${extra}`, stream: new Uint8Array(samples) };
 }
+
+/**
+ * A document that has been updated incrementally, which is how a producer saves a change without
+ * rewriting the file: the new version of an object is appended, followed by a cross-reference
+ * section of its own whose `/Prev` points back at the one before it. A reader that follows the
+ * chain sees the updated object; one that reads only the first section sees the original.
+ */
+export function makeIncrementalPdf({ original = "Original text", updated = "Updated text" } = {}) {
+  const first = textContent([original]);
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [5 0 R] >>";
+  objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+  objects[4] = { dict: `/Length ${first.length}`, stream: encoder.encode(first) };
+  objects[5] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>";
+  const base = pdfFile(objects, "/Root 1 0 R");
+  // Latin-1, so every byte maps to one character and the offsets the header's binary marker
+  // contains cannot shift what the regular expression finds.
+  const previous = Number(/startxref\n(\d+)/.exec(new TextDecoder("latin1").decode(base))[1]);
+
+  const second = textContent([updated]);
+  const body = join([`4 0 obj\n<< /Length ${second.length} >>\nstream\n`, second, "\nendstream\nendobj\n"]);
+  const at = base.length;
+  // Two subsections: object 0, still free, and object 4 at its new offset.
+  const table = `xref\n0 1\n0000000000 65535 f \n4 1\n${String(at).padStart(10, "0")} 00000 n \n`;
+  const trailer = `trailer\n<< /Root 1 0 R /Size ${objects.length} /Prev ${previous} >>\nstartxref\n${at + body.length}\n%%EOF\n`;
+  return join([base, body, table, trailer]);
+}

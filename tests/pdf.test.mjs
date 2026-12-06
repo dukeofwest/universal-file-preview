@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePdf, resolvePdfLimits } from "../dist/parsers/pdf/pdf.js";
 import { detectFormat } from "../dist/detection/detect-format.js";
-import { makePdf, makeObjectStreamPdf, makeEncryptedPdf, makeToUnicodePdf, makeContentPdf, makeImagePdf, rawImage, pdfFile, textContent } from "./helpers/pdf.mjs";
+import { makePdf, makeObjectStreamPdf, makeEncryptedPdf, makeToUnicodePdf, makeContentPdf, makeImagePdf, makeIncrementalPdf, rawImage, pdfFile, textContent } from "./helpers/pdf.mjs";
 
 // Phase B of the PDF brief: the reader reads a PDF's structure and text, bounds everything it does,
 // and reports what it will not act on. It is not a rendering engine and never claims to be.
@@ -644,4 +644,79 @@ test("a page that draws more pictures than the limit allows counts the rest", as
   const entry = model.diagnostics.find(item => item.code === "pdf.bounds.image");
   assert.ok(entry, "and says the others are not shown rather than appearing complete");
   assert.match(entry.message, /^3 images are past/);
+});
+
+// Cases the brief names that the reader meets in real files: a document saved more than once, a
+// header version other than the one every fixture above writes, a font dictionary that is wrong in
+// the ways producers get them wrong, and the multimedia actions a viewer must never act on.
+
+test("a document saved incrementally reads the updated object, not the original", async () => {
+  const model = await parsePdf(makeIncrementalPdf({ original: "First draft", updated: "Second draft" }), "revised.pdf");
+  assert.deepEqual(textOf(model), ["Second draft"], "the latest version of the object wins");
+  assert.equal(model.pageCount, 1, "the appended section does not add a page");
+  // Proof that the chain was followed rather than the file scanned: scanning would also find the
+  // newer object, so only the absence of the recovery diagnostic distinguishes the two.
+  assert.ok(!codes(model).includes("pdf.damaged"), "the cross-reference chain was used, not recovery");
+});
+
+test("a header version other than 1.7 is read and reported as the file writes it", async () => {
+  for (const version of ["1.0", "1.4", "2.0"]) {
+    const model = await parsePdf(makePdf({ pages: [["Version test"]], version }), "versioned.pdf");
+    assert.equal(model.source.formatVersion, version);
+    assert.deepEqual(textOf(model), ["Version test"], `text reads in a ${version} file`);
+  }
+});
+
+test("a version this reader has never heard of is read rather than refused", async () => {
+  // Nothing in the structure this reader uses changed between 1.0 and 2.0, so refusing a file for
+  // its version number would reject documents it can in fact read. A header with no version at all
+  // is a different matter: there is then no PDF to read.
+  const model = await parsePdf(makePdf({ pages: [["Future"]], version: "9.9" }), "future.pdf");
+  assert.equal(model.source.formatVersion, "9.9");
+  assert.deepEqual(textOf(model), ["Future"]);
+  await assert.rejects(() => parsePdf(makePdf({ version: "x.y" }), "headerless.pdf"),
+    failsWith("invalid-file", /does not start with a PDF header/i));
+});
+
+test("a font dictionary that is malformed still yields the page's text", async () => {
+  const content = "BT\n/F1 12 Tf\n72 700 Td\n(Readable) Tj\nET\n";
+  const fonts = {
+    "no subtype": "<< /Type /Font /BaseFont /Helvetica >>",
+    "widths that are not an array": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /Widths 42 >>",
+    "a first character that is not a number": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar (x) /Widths [500] >>",
+    "a /ToUnicode reference that points at nothing": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 99 0 R >>",
+    "widths of the wrong type inside the array": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 32 /Widths [(x) null 500] >>",
+    "a descriptor that is not a dictionary": "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FontDescriptor (broken) >>",
+    "an empty dictionary": "<< >>",
+  };
+  for (const [what, font] of Object.entries(fonts)) {
+    const model = await parsePdf(makeContentPdf({ content, font }), "font.pdf");
+    assert.deepEqual(textOf(model), ["Readable"], `text reads with ${what}`);
+  }
+});
+
+test("a composite font whose descendants are broken reports its text rather than inventing any", async () => {
+  // Identity-H means two-byte codes, and with no usable /ToUnicode there is nothing to map them to.
+  const model = await parsePdf(makeContentPdf({
+    content: "BT\n/F1 12 Tf\n72 700 Td\n<00410042> Tj\nET\n",
+    font: "<< /Type /Font /Subtype /Type0 /BaseFont /Broken /Encoding /Identity-H /DescendantFonts (nonsense) >>",
+  }), "composite.pdf");
+  assert.equal(model.kind, "pdf");
+  const entry = model.diagnostics.find(item => item.code === "pdf.text.unmapped");
+  assert.ok(entry, "the characters it cannot map are counted, not dropped in silence");
+  assert.equal(entry.count, 2);
+});
+
+test("a multimedia action is counted and never acted on", async () => {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [3 0 R] >>";
+  objects[3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Annots [20 0 R 21 0 R] >>";
+  objects[20] = "<< /Type /Annot /Subtype /Movie /A << /S /Movie /T (clip.avi) >> >>";
+  objects[21] = "<< /Type /Annot /Subtype /Screen /A << /S /Rendition /JS (app.alert\(1\)) >> >>";
+  const model = await parsePdf(pdfFile(objects, "/Root 1 0 R"), "media.pdf");
+  const actions = model.diagnostics.find(item => item.code === "pdf.unsupported.actions");
+  assert.ok(actions, "the movie and the rendition are reported");
+  assert.equal(actions.count, 2);
+  assert.ok(!codes(model).includes("pdf.external-links"), "neither is offered as a link");
 });
