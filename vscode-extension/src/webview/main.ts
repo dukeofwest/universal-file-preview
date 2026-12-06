@@ -67,6 +67,7 @@ function describe(value: unknown): string {
 
 /** Progress, so that a preview which stops somewhere says where. */
 function stage(what: string): void {
+  state.replaceChildren();
   state.textContent = what;
 }
 
@@ -186,8 +187,24 @@ function reveal(): void {
   console.info("universal-file-preview environment:", JSON.stringify(environment));
 }
 
+/**
+ * Replaces the preview with what went wrong, and a way out of it. A reader who cannot see the
+ * document should still be able to reach the file, so the editor's own text editor is one click
+ * away rather than something to go and find.
+ */
 function show(reason: string): void {
   state.hidden = false;
   container.hidden = true;
-  state.textContent = reason;
+  state.replaceChildren();
+
+  const line = document.createElement("p");
+  line.textContent = reason;
+  line.style.margin = "0 0 12px";
+  state.append(line);
+
+  const escape = document.createElement("button");
+  escape.type = "button";
+  escape.textContent = "Open in the text editor";
+  escape.addEventListener("click", () => api.postMessage({ type: "openInTextEditor" }));
+  state.append(escape);
 }

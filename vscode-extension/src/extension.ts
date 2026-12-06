@@ -34,9 +34,11 @@ export function activate(context: vscode.ExtensionContext): void {
       supportsMultipleEditorsPerDocument: false,
     }),
     vscode.commands.registerCommand("universalFilePreview.open", (...args: never[]) => {
-      const target = args[0];
-      if (!isUri(target)) {
-        void vscode.window.showErrorMessage("Universal File Preview: open a file in the Explorer first.");
+      // From the Explorer's context menu the file comes as an argument; from the Command Palette
+      // nothing does, and the file the reader means is the one they are looking at.
+      const target = isUri(args[0]) ? args[0] : activeFile();
+      if (!target) {
+        void vscode.window.showErrorMessage("Universal File Preview: open a file first, or choose one in the Explorer.");
         return;
       }
       void vscode.commands.executeCommand("vscode.openWith", target, VIEW_TYPE);
@@ -71,8 +73,21 @@ class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
       if (!request) return; // Not a message this extension sends itself: ignored, never acted on.
       if (request.type === "ready") void this.send(document.uri, panel, token);
       else if (request.type === "failed") void vscode.window.showErrorMessage(`Universal File Preview: ${request.reason}`);
+      else if (request.type === "openInTextEditor") void vscode.commands.executeCommand("vscode.openWith", document.uri, "default");
     });
-    panel.onDidDispose(() => listener.dispose());
+
+    // The file as it is on disk, not as it was when the tab opened: a document rebuilt by its
+    // editor while the preview is open should show the new version, and one that has been deleted
+    // or renamed should say so rather than keep displaying something that is no longer there.
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(parentOf(document.uri), basename(document.uri)));
+    watcher.onDidChange(() => void this.send(document.uri, panel, token));
+    watcher.onDidCreate(() => void this.send(document.uri, panel, token));
+    watcher.onDidDelete(() => void panel.webview.postMessage({
+      type: "error",
+      reason: "This file has been deleted or moved. Close this tab, or reopen the file from its new location.",
+    }));
+
+    panel.onDidDispose(() => { listener.dispose(); watcher.dispose(); });
   }
 
   /** Reads the file and hands it over, or tells the webview why it cannot be shown. */
@@ -103,10 +118,11 @@ class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
 }
 
 /** A message from the webview, in its exact shape, or undefined when it is not one. */
-function readMessage(value: unknown): { type: "ready" } | { type: "failed"; reason: string } | undefined {
+function readMessage(value: unknown): { type: "ready" } | { type: "openInTextEditor" } | { type: "failed"; reason: string } | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const message = value as Record<string, unknown>;
   if (message["type"] === "ready") return { type: "ready" };
+  if (message["type"] === "openInTextEditor") return { type: "openInTextEditor" };
   if (message["type"] === "failed" && typeof message["reason"] === "string") {
     // Bounded, because it is shown in the editor's own notification surface.
     return { type: "failed", reason: message["reason"].slice(0, 300) };
@@ -114,10 +130,20 @@ function readMessage(value: unknown): { type: "ready" } | { type: "failed"; reas
   return undefined;
 }
 
+/** The file in the active tab, whichever kind of editor holds it, or undefined when there is none. */
+function activeFile(): vscode.Uri | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (typeof input !== "object" || input === null) return undefined;
+  const uri = (input as { uri?: unknown }).uri;
+  return isUri(uri) ? uri : undefined;
+}
+
 const isUri = (value: unknown): value is vscode.Uri =>
   typeof value === "object" && value !== null && typeof (value as vscode.Uri).fsPath === "string" && typeof (value as vscode.Uri).scheme === "string";
 
 const basename = (uri: vscode.Uri): string => uri.path.slice(uri.path.lastIndexOf("/") + 1) || "file";
+/** The folder a file is in, which is what a watcher is anchored to. */
+const parentOf = (uri: vscode.Uri): vscode.Uri => vscode.Uri.joinPath(uri, "..");
 const megabytes = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
 
 /** A fresh nonce per load, so the page's one script is the only script that may run. */

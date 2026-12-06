@@ -85,6 +85,7 @@ declare module "vscode" {
       options?: { readonly webviewOptions?: { readonly retainContextWhenHidden?: boolean }; readonly supportsMultipleEditorsPerDocument?: boolean },
     ): Disposable;
     export function showErrorMessage(message: string): Thenable<string | undefined>;
+    export const tabGroups: TabGroups;
   }
 
   export namespace commands {
@@ -96,12 +97,36 @@ declare module "vscode" {
     readonly size: number;
   }
 
+  /** Watches one file or a glob below a folder. */
+  export interface FileSystemWatcher extends Disposable {
+    onDidChange(listener: (uri: Uri) => unknown): Disposable;
+    onDidCreate(listener: (uri: Uri) => unknown): Disposable;
+    onDidDelete(listener: (uri: Uri) => unknown): Disposable;
+  }
+
+  /** A glob relative to a folder, which is how a single file is watched without escaping it. */
+  export class RelativePattern {
+    constructor(base: Uri, pattern: string);
+  }
+
+  /** One editor tab. Only the input's URI is read, and only when it has one. */
+  export interface Tab {
+    readonly input: unknown;
+  }
+  export interface TabGroup {
+    readonly activeTab: Tab | undefined;
+  }
+  export interface TabGroups {
+    readonly activeTabGroup: TabGroup;
+  }
+
   export interface Configuration {
     get<T>(section: string, defaultValue: T): T;
   }
 
   export namespace workspace {
     export function getConfiguration(section?: string): Configuration;
+    export function createFileSystemWatcher(pattern: RelativePattern): FileSystemWatcher;
     export const fs: {
       readFile(uri: Uri): Thenable<Uint8Array>;
       stat(uri: Uri): Thenable<FileStat>;
