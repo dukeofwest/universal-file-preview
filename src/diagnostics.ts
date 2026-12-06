@@ -101,6 +101,26 @@ export const DIAGNOSTIC_MESSAGES = {
   "odf.style.default-missing": fixed("info", "The document declares no default cell style; Liberation Sans 10 pt is assumed."),
   "odf.version.newer": { severity: "info", message: (_count, params) => `The document uses OpenDocument version ${params.version ?? "(unknown)"}; newer features may be missing.` },
   "odf.settings.ignored": fixed("info", "View settings could not be read."),
+
+  // PDF. This preview reads a PDF's structure and text; it does not draw its pages, so the first
+  // code is stated for every PDF read this way rather than being an exception.
+  "pdf.text-only": fixed("accuracy", "This preview places the document's text where the document places it, but it is not its page layout: the document's own fonts are substituted and its rules, tables, page backgrounds and vector drawings are not drawn."),
+  "pdf.damaged": fixed("warning", "The cross-reference table could not be used; the objects were found by scanning the file, so some content may be missing."),
+  "pdf.unsupported.filter": { severity: "warning", message: count => `${number(count)} ${plural(count, "stream uses", "streams use")} a compression or image codec this preview does not decode.` },
+  "pdf.stream.undecodable": { severity: "warning", message: count => `${number(count)} ${plural(count, "stream could", "streams could")} not be decompressed.` },
+  "pdf.unsupported.actions": { severity: "warning", message: count => `${number(count)} ${plural(count, "action is", "actions are")} not run: this preview never executes JavaScript, opens files or launches applications.` },
+  "pdf.unsupported.embedded-files": { severity: "warning", message: count => `${number(count)} embedded ${plural(count, "file is", "files are")} not opened or extracted.` },
+  "pdf.unsupported.annotations": { severity: "info", message: count => `${number(count)} ${plural(count, "annotation or form field is", "annotations or form fields are")} not shown.` },
+  "pdf.external-links": { severity: "warning", message: count => `${number(count)} external ${plural(count, "link is", "links are")} not followed and nothing is fetched.` },
+  "pdf.bounds.pages": { severity: "warning", message: count => `${number(count)} ${plural(count, "page", "pages")} past the preview's limit ${plural(count, "is", "are")} not shown.` },
+  "pdf.text.missing": { severity: "accuracy", message: count => `${number(count)} ${plural(count, "page has", "pages have")} no extractable text; ${plural(count, "it is", "they are")} shown as empty.` },
+  "pdf.bounds.image": { severity: "warning", message: count => `${number(count)} ${plural(count, "image is", "images are")} past this preview's limits for a picture — its size, how many one page may draw, or the pixels one document may decode — and ${plural(count, "is", "are")} not shown.` },
+  "pdf.unsupported.image": { severity: "warning", message: count => `${number(count)} ${plural(count, "image is", "images are")} not shown: ${plural(count, "it uses", "they use")} a codec or colour space this preview does not decode (JPEG 2000, JBIG2, CCITT fax, LZW, or a separation or pattern colour).` },
+  "pdf.unsupported.inline-image": { severity: "warning", message: count => `${number(count)} ${plural(count, "image written into the page's content is", "images written into the page's content are")} not shown; ${plural(count, "its", "their")} data is stepped over and never read as page instructions.` },
+  "pdf.unsupported.form": { severity: "warning", message: count => `${number(count)} reusable ${plural(count, "content group is", "content groups are")} not drawn; any text or image inside ${plural(count, "it is", "them is")} not shown either.` },
+  "pdf.text.pale": { severity: "accuracy", message: count => `${number(count)} ${plural(count, "run of text is", "runs of text are")} painted in a colour the document pairs with a background this preview does not draw; ${plural(count, "it is", "they are")} shown on a grey panel so ${plural(count, "it", "they")} can be read.` },
+  "pdf.unsupported.color-space": { severity: "info", message: count => `${number(count)} text ${plural(count, "colour uses", "colours use")} a colour space this preview does not read (an indexed palette, a pattern or a Lab colour); that text keeps the colour last set.` },
+  "pdf.text.unmapped": { severity: "accuracy", message: count => `${number(count)} ${plural(count, "character is", "characters are")} left out: ${plural(count, "its font gives", "their fonts give")} no mapping back to text, which a subset font often omits for bullets, dashes and ligatures.` },
 } as const satisfies Readonly<Record<string, DiagnosticDefinition>>;
 
 export type DiagnosticCode = keyof typeof DIAGNOSTIC_MESSAGES;

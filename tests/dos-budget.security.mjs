@@ -54,7 +54,9 @@ test("every denial-of-service corpus file is refused or handled in time, within 
   for (const { entry, result } of results) {
     assert.ok(result.outcome !== "crashed" && result.outcome !== "hang", `${entry.id}: ${result.outcome}: ${result.message}`);
     assert.equal(result.outcome, entry.expect, `${entry.id} (${entry.limit}): expected ${entry.expect}, got ${result.outcome} ${result.code ?? ""} ${result.message ?? ""}`);
-    if (entry.expect === "refused") assert.ok(["resource-limit", "invalid-file", "parse-error"].includes(result.code), `${entry.id}: refused with ${result.code}`);
+    // "unsupported-feature" is a refusal too: an encrypted document is a well-formed file this
+    // library declines to process, rather than a malformed or oversized one.
+    if (entry.expect === "refused") assert.ok(["resource-limit", "invalid-file", "parse-error", "unsupported-feature"].includes(result.code), `${entry.id}: refused with ${result.code}`);
     const limit = timeLimit(entry);
     assert.ok(result.ms < limit, `${entry.id}: took ${result.ms} ms (limit ${limit} ms${entry.budget ? `: ${entry.budget.reason}` : ""})`);
   }

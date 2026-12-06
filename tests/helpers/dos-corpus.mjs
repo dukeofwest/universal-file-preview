@@ -4,6 +4,8 @@
 // Test-only; Node built-ins and the test helpers only. Used by tests/dos-budget.test.mjs.
 import { makeZip } from "./zip.mjs";
 import { makeFodp, makeFods, makeFodt, makeOdp, makeOds, makeOdt } from "./odf.mjs";
+import { deflateSync } from "node:zlib";
+import { makeEncryptedPdf, pdfFile } from "./pdf.mjs";
 
 const S = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 const P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -12,6 +14,82 @@ const imageRel = "http://schemas.openxmlformats.org/officeDocument/2006/relation
 /** A one-pixel PNG, so an image fixture carries real bytes. */
 const ONE_PIXEL_PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea735a99d0000000049454e44ae426082", "hex");
 const column = index => String.fromCharCode(65 + Math.floor(index / 26)) + String.fromCharCode(65 + index % 26);
+
+/** A document whose page tree names far more pages than the preview keeps. */
+function pdfPageBomb(count) {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>";
+  // Every kid is the same page object, so the file stays small while the tree is enormous.
+  objects[2] = `<< /Type /Pages /Count ${count} /Kids [${"3 0 R ".repeat(count)}] >>`;
+  return pdfFile(objects, "/Root 1 0 R");
+}
+
+/** More indirect objects than the reader will read. */
+function pdfObjectBomb(count) {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = `<< /Type /Pages /Count 1 /Kids [3 0 R] >>`;
+  objects[3] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Junk [${Array.from({ length: Math.min(count, 20_000) }, (_, index) => `${(index % 5_000) + 4} 0 R`).join(" ")}] >>`;
+  for (let num = 4; num < 5_004; num++) objects[num] = `<< /A ${num} /B (x) >>`;
+  return pdfFile(objects, "/Root 1 0 R");
+}
+
+/** Arrays nested far deeper than the limit. */
+function pdfDeepArrays(depth) {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [3 0 R] >>";
+  objects[3] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Deep ${"[".repeat(depth)}1${"]".repeat(depth)} >>`;
+  return pdfFile(objects, "/Root 1 0 R");
+}
+
+/** Objects that refer to each other in a circle. */
+function pdfCycle() {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [3 0 R 2 0 R] >>";
+  objects[3] = "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 10 10] /Contents 3 0 R >>";
+  return pdfFile(objects, "/Root 1 0 R");
+}
+
+/**
+ * A document whose page draws images. `images` is a list of `[width, height, space, components]`,
+ * each stored as a deflated run of zero samples, so the file stays tiny whatever it declares;
+ * `draws` is how many times the first of them is drawn.
+ */
+function pdfImages(images, draws = 1) {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [5 0 R] >>";
+  const names = [];
+  for (const [index, [width, height, space, components]] of images.entries()) {
+    // Zero samples deflate to a few bytes however many of them a dictionary claims, which is the
+    // point of the fixture: the declared decompressed size is the attack, not the file size.
+    const body = new Uint8Array(deflateSync(Buffer.alloc(Math.min(width * components * height, 1 << 20))));
+    objects[6 + index] = { dict: `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace ${space} /Filter /FlateDecode /Length ${body.length}`, stream: body };
+    names.push(`/Im${index} ${6 + index} 0 R`);
+  }
+  // Joined with newlines: run together, the Q ending one placement and the q starting the next lex
+  // as a single unknown operator, which leaves the graphics state unbalanced and would make the
+  // fixture measure the wrong thing.
+  const content = [
+    ...images.flatMap((_, index) => index === 0 ? [] : [`q 10 0 0 10 0 0 cm /Im${index} Do Q`]),
+    ...Array.from({ length: draws }, () => "q 10 0 0 10 0 0 cm /Im0 Do Q"),
+  ].join("\n");
+  objects[4] = { dict: `/Length ${content.length}`, stream: new TextEncoder().encode(content) };
+  objects[5] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << /XObject << ${names.join(" ")} >> >> /Contents 4 0 R >>`;
+  return pdfFile(objects, "/Root 1 0 R");
+}
+
+/** A file with no cross-reference section, so every object has to be found by scanning. */
+function pdfNoXref() {
+  const objects = [];
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = "<< /Type /Pages /Count 1 /Kids [3 0 R] >>";
+  objects[3] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>";
+  return pdfFile(objects, "/Root 1 0 R", { xref: "none" });
+}
 
 /** Text deflate cannot compress, from a fixed seed so every fixture stays reproducible. */
 function incompressibleText(length, seed = 0x9e3779b9) {
@@ -164,6 +242,26 @@ export function dosCorpus() {
       }) },
     { id: "inline-image-bomb.fodp", kind: "fodp", expect: "handled", limit: "decoded size of one inline image",
       build: () => makeFodp({ body: `<draw:page draw:name="p"><draw:frame svg:x="0cm" svg:y="0cm" svg:width="1cm" svg:height="1cm"><draw:image><office:binary-data>${"A".repeat(48 * 1024 * 1024)}</office:binary-data></draw:image></draw:frame></draw:page>` }) },
+    // PDF.
+    { id: "page-bomb.pdf", kind: "pdf", expect: "handled", limit: "pages kept per document, counted as the page tree is walked",
+      build: () => pdfPageBomb(20_000) },
+    { id: "object-bomb.pdf", kind: "pdf", expect: "handled", limit: "indirect objects read once and cached, so repeated references cost nothing",
+      build: () => pdfObjectBomb(300_000) },
+    { id: "deep-arrays.pdf", kind: "pdf", expect: "refused", limit: "nesting of arrays and dictionaries",
+      build: () => pdfDeepArrays(2_000) },
+    { id: "self-referencing-pages.pdf", kind: "pdf", expect: "handled", limit: "reference cycles, which resolve to nothing rather than looping",
+      build: () => pdfCycle() },
+    { id: "no-xref.pdf", kind: "pdf", expect: "handled", limit: "object recovery by scanning, bounded by the object limit",
+      build: () => pdfNoXref() },
+    { id: "image-bomb.pdf", kind: "pdf", expect: "handled", limit: "bytes one image may decompress to, known from its own dictionary before it is inflated",
+      build: () => pdfImages([[20_000, 20_000, "/DeviceRGB", 3]]) },
+    { id: "many-images-on-one-page.pdf", kind: "pdf", expect: "handled", limit: "images drawn on one page, with the rest counted rather than dropped",
+      build: () => pdfImages([[1, 1, "/DeviceGray", 1]], 20_000) },
+    { id: "total-image-pixels.pdf", kind: "pdf", expect: "handled", limit: "pixels decoded across a document, which bounds a page of large pictures",
+      budget: { ms: 6000, heapMiB: 512, reason: "the document pixel budget (48,000,000 pixels) is decoded before the rest is refused" },
+      build: () => pdfImages(Array.from({ length: 60 }, () => [1_000, 1_000, "/DeviceGray", 1])) },
+    { id: "encrypted.pdf", kind: "pdf", expect: "refused", limit: "encrypted documents are refused before content is read",
+      build: () => makeEncryptedPdf() },
     // XML structure.
     { id: "nesting-deeper-than-the-limit.docx", kind: "docx", expect: "refused", limit: "XML nesting depth",
       build: () => new Uint8Array(makeZip({ "word/document.xml": `<w:document ${W}><w:body>${"<w:sdt>".repeat(400)}${"</w:sdt>".repeat(400)}</w:body></w:document>` }, { deflate: true })) },

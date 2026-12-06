@@ -5,7 +5,7 @@
 
 **[Open the live Angular, React and Vue demo](https://dukeofwest.github.io/universal-file-preview/)** — try a framework integration with your own file or download a sample document.
 
-Browser-based TypeScript previews for common image formats and selected content from DOCX, XLSX, PPTX, and OpenDocument spreadsheet (ODS), text (ODT) and presentation (ODP) files. The library provides file loading, format detection, a typed viewer lifecycle, and a renderer registry. Its ZIP, DEFLATE, XML, document parsing, and rendering code is implemented in this project; it does not depend on third-party document parsing or rendering packages.
+Browser-based TypeScript previews for common image formats and selected content from DOCX, XLSX, PPTX, OpenDocument spreadsheet (ODS), text (ODT) and presentation (ODP) files, and the structure and text of PDF documents. The library provides file loading, format detection, a typed viewer lifecycle, and a renderer registry. Its ZIP, DEFLATE, XML, document parsing, and rendering code is implemented in this project; it does not depend on third-party document parsing or rendering packages.
 
 ## Features
 
@@ -202,6 +202,7 @@ Local file sources are read in the browser and are not uploaded by this library.
 ## Limitations
 
 - DOCX, XLSX, PPTX, ODS, ODT and ODP are partial implementations; visual and feature fidelity varies by file.
+- PDF is read but not drawn: the built-in `PdfRenderer` shows a document's pages, their size, their text set where the document sets it and the pictures it places, not its page layout, and `PdfEmbedRenderer` delegates drawing to the browser's own viewer. Neither is registered by default. See [docs/format-support.md](docs/format-support.md#pdf).
 - OpenDocument drawings (`.odg`), charts, formulas and databases are not supported.
 - There is no built-in PDF or legacy binary Office renderer.
 - Browser rendering and real-file visual comparisons are not covered by the current automated test suite.

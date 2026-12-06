@@ -18,7 +18,7 @@ import type { Presentation, SpreadsheetCell, SpreadsheetColumn, SpreadsheetRange
  */
 
 /** Where a model came from. Reused by the document and presentation models in later phases. */
-export type DocumentSourceFormat = "xlsx" | "ods" | "ots" | "fods" | "odt" | "ott" | "fodt" | "odp" | "otp" | "fodp";
+export type DocumentSourceFormat = "xlsx" | "ods" | "ots" | "fods" | "odt" | "ott" | "fodt" | "odp" | "otp" | "fodp" | "pdf";
 export type DocumentSource = {
   format: DocumentSourceFormat;
   /** Producing application as declared by the file, e.g. meta:generator. */
@@ -44,6 +44,80 @@ export type ExtendedWordDocument = WordDocument & {
  * sets them, so one renderer serves both.
  */
 export type ExtendedPresentation = Presentation & {
+  source?: DocumentSource;
+  diagnostics?: PreviewDiagnostic[];
+};
+
+/**
+ * What a PDF preview holds. There is no public counterpart: unlike the Word, workbook and
+ * presentation models, this one is not shared with another format, and it is deliberately a
+ * structure-and-text model rather than a page-layout one (see parsers/pdf/pdf.ts).
+ */
+export type PdfInfo = {
+  title?: string;
+  author?: string;
+  subject?: string;
+  creator?: string;
+  producer?: string;
+  /** The creation date exactly as the document states it; never reformatted or interpreted. */
+  created?: string;
+  modified?: string;
+};
+/**
+ * One run of text with the place the document gave it, in the page's own points, measured from the
+ * page's top-left corner after any rotation the page declares. `width` is the width the document
+ * gives the run, which a preview can use to set the text to the same extent without measuring the
+ * glyphs the document carries.
+ */
+export type PdfTextItem = {
+  text: string;
+  x: number;
+  /** The run's baseline, from the top of the page. */
+  y: number;
+  size: number;
+  width: number;
+  /** The kind of face the document declares, never read from the embedded font program. */
+  family: "sans" | "serif" | "mono";
+  bold?: boolean;
+  italic?: boolean;
+  /**
+   * The colour the document paints this run in, as `#rrggbb` built from the components it gives.
+   * Absent when the run is black, which is the format's own initial colour.
+   */
+  color?: string;
+};
+
+/**
+ * One image a page draws, decoded to pixels this library produced itself, or left in a codec the
+ * platform decodes. `matrix` places a unit square on the page, in points from the page's top-left
+ * corner as it is displayed: `[a, b, c, d, e, f]`, read as x = a·u + c·v + e and y = b·u + d·v + f
+ * for u and v across the image from its top-left corner. It already carries the page's rotation.
+ */
+export type PdfImageInfo = {
+  /** The image's own pixel dimensions. */
+  width: number;
+  height: number;
+  matrix: [number, number, number, number, number, number];
+  /** Four bytes a pixel — red, green, blue, alpha — when this library decoded the samples. */
+  pixels?: Uint8Array;
+  /** The bytes as the document stores them, when a codec the platform decodes was left alone. */
+  bytes?: Uint8Array;
+  /** The media type of `bytes`, when it is present. */
+  mediaType?: string;
+};
+
+/**
+ * One page: its size in points, its rotation in degrees, the lines of text it holds, and those same
+ * lines broken into placed runs. `lines` is the plain reading-order text; `items` is the same
+ * content with positions, for a preview that sets the text where the document put it.
+ */
+export type PdfPageInfo = { number: number; width: number; height: number; rotate?: number; lines: string[]; items?: PdfTextItem[]; images?: PdfImageInfo[] };
+export type PdfDocument = {
+  kind: "pdf";
+  title: string;
+  pageCount: number;
+  pages: PdfPageInfo[];
+  info?: PdfInfo;
   source?: DocumentSource;
   diagnostics?: PreviewDiagnostic[];
 };

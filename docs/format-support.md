@@ -15,7 +15,7 @@ This document records the current implementation rather than promising complete 
 | `.odp`, `.otp` | ZIP signature plus the package's `mimetype` entry, MIME, or extension | Yes, OpenDocument presentation subset: `content.xml` is streamed one drawing object at a time; `styles.xml` is read as a tree | Yes, through the same renderer as PPTX | One slide per `draw:page` with the size its page layout declares, text boxes with their paragraphs, spans, spaces, tabs and line breaks, lists with their numbering, images stored in the package, solid slide backgrounds, basic and custom shapes with their preset outline, fill and stroke, shape text, straight lines, and tables inside a frame. A template is labelled and shown as saved. | Drawings (`.odg`) and the other graphics kinds are not read. Speaker notes, master-page and layout placeholders, animations, transitions, groups, polylines, connectors, embedded objects and charts are reported rather than shown. An outline that is not one of the mapped presets is drawn as a rectangle and reported as approximated. Gradient, bitmap and hatch fills are reported rather than approximated. |
 | `.fodt` | Flat-XML sniff (office namespace and the text media type as a whole attribute value) with the `.fodt` extension or the text MIME type | Yes, the whole file is streamed once | Yes, the same renderer as `.odt` | The same as `.odt`, with images read from the inline base64 data. | The same as `.odt`. |
 | `.fodp` | Flat-XML sniff (office namespace and the presentation media type as a whole attribute value) with the `.fodp` extension or the presentation MIME type | Yes, the whole file is streamed once | Yes, the same renderer as `.odp` | The same as `.odp`, with images read from the inline base64 data. | The same as `.odp`. |
-| `.pdf` | Signature, MIME, or extension | No | No built-in renderer | Detection only. | Detection covered by a synthetic test. Unsupported for preview without a custom renderer. |
+| `.pdf` | Signature, MIME, or extension | Yes, the file structure: cross-reference tables and streams, object streams, the page tree and content streams | Two renderers, **neither registered by default**: `PdfRenderer` shows structure and text; `PdfEmbedRenderer` hands the file to the browser's own viewer | `PdfRenderer`: page count, page size and rotation, document metadata, and each page's text set where the document places it — correct positions, sizes, faces and page geometry — with everything it cannot show named in the notice. Text colour is read too. It substitutes the reader's fonts for the document's and draws no images, rules, tables, page backgrounds or drawings, and says so for every document. `PdfEmbedRenderer`: a full-fidelity preview drawn by the browser, which requires `frame-src blob:` in the page's Content Security Policy and is not available in every environment. Encrypted documents are refused by both. | Detection covered by a synthetic test. Unsupported for preview without a custom renderer. |
 | `.doc`, `.xls`, `.ppt` | Extension/MIME; a CFB signature is only used with subtype metadata | No CFB or legacy format parser | No built-in renderer | Detection only; these are not equivalent to their OOXML counterparts. | Detection covered by a synthetic test. Unsupported for preview without a custom renderer. |
 
 Detection does not imply the package can render a file. The default renderer registry contains handlers only for the image formats, DOCX, XLSX, PPTX, OpenDocument spreadsheet (ODS, OTS, FODS) and OpenDocument text (ODT, OTT, FODT) rows marked as implemented above. A detected PDF or legacy Office file produces an `unsupported-format` error unless the application registers a custom renderer.
@@ -62,7 +62,122 @@ OpenDocument parts use a separate namespace-aware tokenizer and streaming reader
 
 ### PDF
 
-PDF signature, MIME, and extension detection exist, but there is no PDF parser or renderer. A custom renderer can be registered by an application. Detection alone must not be presented as built-in PDF support.
+PDF is read, but **not drawn**, and the distinction matters more here than for any other format.
+
+Drawing a PDF page faithfully means rasterising embedded Type 1, CFF and TrueType fonts and
+implementing shadings, blend modes, transparency groups and colour spaces. That is a project in
+itself, and this library does not do it. What it does instead is read the file's structure — the
+cross-reference data, the page tree, the content streams — and present what it can state honestly:
+
+- **`PdfRenderer`** shows the page count, each page's size in points and rotation, the document
+  information dictionary, and the text of each page **in reading order**. A producer may write a
+  page's text in any order and most split one visual line across several text objects, so every run
+  of text is collected with the position the document placed it at — following both the text matrix
+  and the graphics-state matrix set by `cm` — and the runs are then assembled top to bottom and left
+  to right. Spaces are recovered the same way: a PDF usually stores no space character but moves the
+  pen instead, so each font's own glyph widths (`/Widths`, or `/W` for a composite font) are read and
+  the text-space advance accumulated as §9.4.4 defines it, including character spacing, word spacing,
+  horizontal scaling and the displacements inside a `TJ` array. A measured gap becomes that many
+  spaces. Only a font declaring no widths at all falls back to an assumed width, and only for
+  spacing — a wrong width costs a space, never a character.
+
+  The text is then **set where the document sets it**. Each page is a sheet of its own size, and
+  every run sits at the point the document gives it, in the size it gives it, in a face of the kind
+  it declares (serif, sans or monospace, bold, italic), in the colour it paints it, stretched to the
+  width the document gives the run — so headings, indents, columns, alignment, page geometry and the
+  colour of a heading or a link come out where they belong. A page's rotation and a media box that
+  does not start at the origin are both applied.
+
+  Colour is read from the spaces a producer actually sets text in: `g`, `rg` and `k`, and `cs` with
+  `sc`/`scn` for DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB and an ICCBased space of one,
+  three or four components. Separation and DeviceN are read as ink, where a component is a quantity
+  of ink rather than a brightness, so full ink is dark — reading one of those as a grey would turn
+  black text white. An indexed palette, a Lab colour and a pattern are **not** guessed at: such a
+  colour is counted in `pdf.unsupported.color-space` and the text keeps the colour last in force.
+  Colour belongs to the graphics state, so `q` and `Q` save and restore it, and text in render mode
+  1 or 5 takes the stroke colour rather than the fill colour. The colour a run reaches the DOM as is
+  a `#rrggbb` string this library builds from numbers it has bounded; the renderer refuses anything
+  that is not exactly that shape, so a model from elsewhere cannot put a declaration in a style.
+
+  Text painted in a colour too pale to read on white was painted for a background the document
+  carries and this preview does not draw. Rather than let it disappear, each such run is shown on a
+  grey panel of the preview's own and counted in `pdf.text.pale`, so the difference from the
+  original is accounted for instead of looking like missing text.
+
+  The pictures a page places are **drawn**, from the document's own samples. A document's logo is
+  not decoration — a payment reminder without its issuer's mark reads as a different document — so
+  each image XObject a page draws with `Do` is decoded and placed on the sheet by the matrix in
+  force where the page places it, rotation and media box included. The sample data goes through the
+  same audited filters as any other stream in the file: DeviceGray, DeviceRGB, DeviceCMYK, CalGray,
+  CalRGB, an ICCBased space of one, three or four components, and an indexed palette over any of
+  those, at 1, 2, 4, 8 or 16 bits a component, with `/Decode`, stencil masks (`/ImageMask`, painted
+  in the fill colour in force) and soft masks (`/SMask`) as alpha. JPEG (`DCTDecode`) is not taken
+  apart here: those bytes are handed to the platform's own image decoder through a `blob:` URL, the
+  same decoder a JPEG file already goes through, and only when it is the sole filter on the stream,
+  so what is handed over is what the file holds. **No glyph is rasterised and no path is filled**:
+  this decodes sample data the reader already has, which is a different thing from drawing a page.
+
+  JPEG 2000, JBIG2, CCITT fax and LZW are codecs this reader does not implement, and Separation,
+  DeviceN, Lab and Pattern are image spaces it does not convert; an image in one of those is counted
+  in `pdf.unsupported.image` rather than shown in invented colours or left as a blank space. An
+  image larger than the preview can show is read every nth pixel rather than refused, so a 300 dpi
+  scan still appears; an image past the configured budgets — its own size, the 500 a page may draw,
+  or the pixels one document may decode — is counted in `pdf.bounds.image`. Inline
+  images (`BI`/`ID`/`EI`) and form XObjects are counted in `pdf.unsupported.inline-image` and
+  `pdf.unsupported.form`. A picture can never refuse a document: every bound, damaged stream or
+  unreadable codec leaves the page and its text intact and is reported.
+
+  It stops there, and every document previewed this way still carries the `pdf.text-only`
+  diagnostic, because a page that looks close to the original is the worst place to leave that
+  unsaid. The glyphs are the reader's own fonts standing in for the document's: an embedded font
+  program is never rasterised, so the text is the right text in the right place but not the right
+  shapes. Rules, tables, page backgrounds and vector drawings are not drawn at all, and the text
+  inside a form XObject is not reached — a form's `Do` is counted, not followed. Pages whose text cannot be recovered (a
+  scanned page, or a font with no `/ToUnicode` map and a non-standard encoding) are counted and
+  reported rather than shown as blank, and individual characters a font will not map back to text —
+  the bullets, dashes and ligatures a subset font routinely omits — are counted in
+  `pdf.text.unmapped` rather than quietly disappearing.
+- **`PdfEmbedRenderer`** puts the bytes in a `blob:` URL inside an iframe and lets the browser's own
+  PDF viewer draw them. That is a real, full-fidelity preview with no third-party engine — and the
+  browser's PDF implementation, not this library, is then the security boundary. No claim is made
+  about it.
+
+**Neither is in the default registry.** `createDefaultRendererRegistry()` still returns no PDF
+renderer, so an application that does nothing keeps 0.5.0's behaviour, and previewing a PDF is an
+explicit choice:
+
+```ts
+import { FilePreviewer, PdfRenderer, createDefaultRendererRegistry } from "@dukeofwest/universal-file-preview";
+
+// A registry is chosen when a viewer is created: the viewer's own registry is not reachable.
+const registry = createDefaultRendererRegistry();
+registry.register(new PdfRenderer());
+const preview = new FilePreviewer({ container, registry });
+```
+
+Its frame carries no `sandbox` attribute, and deliberately so: Chrome's built-in PDF viewer needs
+script and plugin access inside the frame, and a sandbox without them makes Chrome replace the frame
+with "This page has been blocked by Chrome" (observed in Chrome; the same is reported for Edge).
+Granting `allow-scripts allow-same-origin` would be no sandbox at all, since a frame with both can
+remove its own attribute. The frame holds the browser's viewer rather than page script, so a document
+cannot reach the host page's DOM through it; what it can do is whatever that viewer allows, which is
+the boundary described above. `PdfEmbedOptions.sandbox` sets one for an environment that does render
+under a sandbox.
+
+`PdfEmbedRenderer` carries two conditions an application has to accept. It needs `frame-src blob:`
+in the page's Content Security Policy, which the policy recommended in `docs/security.md` does not
+grant. And it renders only where the environment has a PDF viewer: browsers with a built-in one show
+the document, while environments without one — notably Electron-based webviews, which is what VS
+Code uses — may show an empty frame or offer a download instead. **Which environments render has not
+been demonstrated by this project's own tests**, so no environment is advertised here; verify it in
+the environments you support before relying on it.
+
+Both renderers treat the file as untrusted. An encrypted or password-protected document is refused
+before anything is shown. JavaScript, launch, import-data, submit-form, rendition and movie actions,
+embedded files, annotations and form fields are detected, counted and reported, and never acted on.
+A link is only counted as a link when its protocol is `https`, `http` or `mailto`; anything else is
+counted as an action that will not run. No URL from a document is ever fetched or placed in the DOM.
+Document metadata and page text reach the DOM through `textContent` only.
 
 References:
 
@@ -93,6 +208,7 @@ References:
 
 - Default file limit is 128 MiB; ZIP entries default to 32 MiB and the package-entry count defaults to 4,096.
 - The XML parser bounds source size, element count, and nesting depth; it never resolves external entities.
+- PDF reading is bounded by: the whole file 64 MiB, 5,000 pages, 200,000 indirect objects, 64 levels of nesting (which also bounds the page tree), 20,000 entries in one dictionary or array, 65,536 bytes in one string or name, 32 MiB decompressed from one stream, 128 MiB decompressed across the document, 64 cross-reference sections (which bounds incremental updates), and 4,000,000 characters of extracted text. An image a page draws is bounded separately, so that a page of pictures cannot starve the instructions that place them: 4,000,000 pixels decoded from one image, 48,000,000 across the document, 500 images on one page, and 96 MiB decompressed from one image against 192 MiB across the document. An image past any of these is counted and reported, never refuses the file, and one too large to show is read every nth pixel instead. Pages past the limit are counted in the notice; the other limits refuse the file with a `resource-limit` error. Every reference is resolved at most once per chain and every object is read at most once, so a file whose objects point at each other cannot make the reader loop or repeat work.
 - One document may have at most 4 MiB of distinct SVG source sanitized, which happens while it is rendered; an image shown in several places is sanitized once and shares one `blob:` URL.
 - The ZIP implementation rejects unsupported/encrypted/multi-disk/ZIP64 content rather than guessing.
 - OpenDocument presentations have their own limits: `content.xml` (or a whole `.fodp` file) 64 MiB, `styles.xml` 16 MiB, all package parts together 256 MiB, 1,000 slides, 500 objects per slide, 1,000 paragraphs per text box, 10,000 elements in one captured drawing object, and 1,000,000 characters in one paragraph. A table on a slide is capped at 200 rows and 32 columns, and is part of its frame's captured subtree, so a table larger than the capture limit stops the preview with a `resource-limit` error rather than being shown in part. Slides and objects past their limits are left out and counted in the notice above the slides. The XML elements of the content stream are bounded by the object budget: 250,000 plus twelve per permitted object, so 6,250,000 at the default limits, and four tokens per element.
