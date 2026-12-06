@@ -84,7 +84,7 @@ npm run build
 npm pack
 ```
 
-The currently published version is `0.4.0`; after `npm pack`, install the generated `dukeofwest-universal-file-preview-0.4.0.tgz` from the project directory into the consumer. For a future version, use the filename printed by `npm pack`. This local workflow does not require the package to be published. `npm pack --dry-run` lists the files without creating a tarball.
+The latest published version is `0.5.0` (the registry was checked on 2026-12-06); after `npm pack`, install the generated `dukeofwest-universal-file-preview-<version>.tgz` from the project directory into the consumer, using the filename `npm pack` prints. This local workflow does not require the package to be published. `npm pack --dry-run` lists the files without creating a tarball.
 
 ## Bundlers and frameworks
 
