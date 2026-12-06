@@ -11,6 +11,7 @@ Browser-based TypeScript previews for common image formats and selected content 
 
 - Preview GIF, PNG, JPEG, WebP, and sanitized SVG using browser image decoding.
 - Render implemented subsets of DOCX, XLSX, PPTX, ODS/OTS/FODS, ODT/OTT/FODT and ODP/OTP/FODP in the browser.
+- Preview PDF either way: `PdfRenderer` reads the document in this project's own code and sets each page's text where the document places it, in its colours, with the pictures it draws; `PdfEmbedRenderer` hands the bytes to the browser's own viewer over a `blob:` URL. Neither is registered by default, so previewing a PDF stays an application's decision.
 - Load from a `File`/`Blob`, `ArrayBuffer`, `Uint8Array`, or a URL fetched by the browser.
 - Replace the current file, zoom or fit the preview, download loaded bytes, and clean up renderer resources.
 - Add format handlers through a renderer registry.
@@ -175,7 +176,8 @@ See [live demo and Pages setup](./docs/live-demo.md) for deployment status and t
 | XLSX | Styled worksheet grid with many cell, number, drawing, conditional-format, table, and slicer features. Charts and many formulas are not supported. |
 | ODS, OTS, FODS | OpenDocument spreadsheets in the same worksheet grid: typed values with the producer's saved display text, styles, number formats, merges, hidden data, comments, links, and saved view settings. Formulas are not recalculated; charts, images, and conditional formatting are not shown, and a notice lists what is missing. |
 | PPTX | Slide text, layout/theme/master content, shapes, images, tables, backgrounds, and navigation, with Office fidelity gaps. |
-| PDF, DOC, XLS, PPT | Detection only. No built-in parser or renderer. |
+| PDF | Read, not drawn. `PdfRenderer` reads the cross-reference data, page tree, metadata and content streams and places each page's text in the size, face and colour the document declares, with the raster images it draws; glyphs are substituted fonts, and rules, tables, backgrounds and vector drawings are not drawn. `PdfEmbedRenderer` instead hands the file to the browser's own viewer. Neither is in the default registry. |
+| DOC, XLS, PPT | Detection only. No built-in parser or renderer. |
 
 For detailed coverage, test status, and limitations, see [Supported formats](./docs/format-support.md).
 
@@ -204,8 +206,8 @@ Local file sources are read in the browser and are not uploaded by this library.
 - DOCX, XLSX, PPTX, ODS, ODT and ODP are partial implementations; visual and feature fidelity varies by file.
 - PDF is read but not drawn: the built-in `PdfRenderer` shows a document's pages, their size, their text set where the document sets it and the pictures it places, not its page layout, and `PdfEmbedRenderer` delegates drawing to the browser's own viewer. Neither is registered by default. See [docs/format-support.md](docs/format-support.md#pdf).
 - OpenDocument drawings (`.odg`), charts, formulas and databases are not supported.
-- There is no built-in PDF or legacy binary Office renderer.
-- Browser rendering and real-file visual comparisons are not covered by the current automated test suite.
+- There is no built-in renderer for the legacy binary Office formats (DOC, XLS, PPT).
+- Browser rendering and real-file visual comparisons are not covered by the current automated test suite. PDF preview was checked by hand in Chrome, Edge and Firefox on Windows; Safari and the VS Code webviews are untested, and nothing is claimed for them ([where PDF preview has been seen working](./docs/format-support.md#pdf)).
 - Remote resources require CORS permission. ZIP64 and encrypted OOXML and OpenDocument packages are unsupported.
 - Font availability and image decoding depend on the browser and host system.
 

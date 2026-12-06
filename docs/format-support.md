@@ -142,6 +142,28 @@ cross-reference data, the page tree, the content streams — and present what it
   browser's PDF implementation, not this library, is then the security boundary. No claim is made
   about it.
 
+#### Where PDF preview has actually been seen working
+
+The brief this work follows says not to advertise PDF preview in an environment unless preview has
+been demonstrated there, so this table records what was observed and nothing else. Each "verified"
+row was checked by hand on 6 December 2026: a real browser window (not headless — headless Chromium
+ships no PDF viewer, so it cannot answer the embed column at all), a synthetic fixture with placed
+text, document colour and one decoded image, and a screenshot of the result. This is a manual
+check, not part of `npm test`.
+
+| Environment | Structure and text (`PdfRenderer`) | Browser's own viewer (`PdfEmbedRenderer`) | Notes |
+|---|---|---|---|
+| Chrome 158, Windows 11 | Verified | Verified | Chrome's built-in viewer renders in the frame, with its own toolbar. Worker mode was verified here too, and renders identically. |
+| Edge 158, Windows 11 | Verified | Verified | Edge's built-in viewer renders in the frame. A download entry for the blob also appeared beside the preview; the cause was not investigated. |
+| Firefox 161, Windows 11 | Verified | Verified | The browser's viewer is pdf.js, built in. |
+| Safari | **Not tested** | **Not tested** | Safari needs macOS, which this project has no access to. Nothing is claimed for it. |
+| VS Code desktop webview | **Not tested** | **Not tested** | Needs an extension host, which is the VS Code extension's own phase of work. Electron-based webviews may have no PDF viewer, in which case the embedding renderer would show an empty frame or offer a download; that is exactly why it has not been claimed. |
+| VS Code web | **Not tested** | **Not tested** | As above. |
+
+Nothing above says a format is supported everywhere. Three desktop browsers on one operating system
+were checked; other browsers, other platforms, mobile, and every VS Code surface are untested, and
+an application that needs one of them should verify it before relying on it.
+
 Reading a PDF is the heaviest work this library does — a scanned page is millions of samples — so
 it runs in the parser worker like every other document format when the viewer is given the `worker`
 option. PDF is the one format whose parsing is asynchronous, because it decompresses through the
@@ -178,9 +200,10 @@ under a sandbox.
 in the page's Content Security Policy, which the policy recommended in `docs/security.md` does not
 grant. And it renders only where the environment has a PDF viewer: browsers with a built-in one show
 the document, while environments without one — notably Electron-based webviews, which is what VS
-Code uses — may show an empty frame or offer a download instead. **Which environments render has not
-been demonstrated by this project's own tests**, so no environment is advertised here; verify it in
-the environments you support before relying on it.
+Code uses — may show an empty frame or offer a download instead. Chrome, Edge and Firefox on Windows
+have been seen rendering it by hand (see the table above); **no automated test in this project
+demonstrates it in any environment**, and Safari and the VS Code webviews have not been tried at
+all. Verify it in the environments you support before relying on it.
 
 Both renderers treat the file as untrusted. An encrypted or password-protected document is refused
 before anything is shown. JavaScript, launch, import-data, submit-form, rendition and movie actions,
