@@ -16,6 +16,12 @@ npm-debug.log*
 *.p12
 *.pfx
 
+# The VS Code extension's build output: the host and webview bundles, and the copy of the
+# library the webview loads. All three are produced by scripts/build-extension.mjs.
+/vscode-extension/out/
+/vscode-extension/media/
+/vscode-extension/*.vsix
+
 # Local planning prompts are not product or contributor documentation.
 /project_release.md
 /requirements.md
