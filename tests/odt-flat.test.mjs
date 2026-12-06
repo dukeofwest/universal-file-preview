@@ -95,7 +95,7 @@ test("every text format is wired through the parser, the worker and the registry
   }
   assert.equal(registry.get("odt"), registry.get("fodt"), "one renderer instance serves them all");
   // Every worker format must have a kind: a missing entry would only surface as a validation error.
-  for (const format of WORKER_FORMATS) assert.ok(["word", "workbook", "presentation"].includes(expectedKind(format)), format);
+  for (const format of WORKER_FORMATS) assert.ok(["word", "workbook", "presentation", "pdf"].includes(expectedKind(format)), format);
 });
 
 test("parseModel reads each text format and keeps the format it came from", () => {

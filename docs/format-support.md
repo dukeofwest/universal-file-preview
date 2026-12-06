@@ -142,6 +142,16 @@ cross-reference data, the page tree, the content streams — and present what it
   browser's PDF implementation, not this library, is then the security boundary. No claim is made
   about it.
 
+Reading a PDF is the heaviest work this library does — a scanned page is millions of samples — so
+it runs in the parser worker like every other document format when the viewer is given the `worker`
+option. PDF is the one format whose parsing is asynchronous, because it decompresses through the
+platform's own `DecompressionStream`. The limits the renderer was constructed with travel with the
+request, so a document is bounded at exactly the same point in both modes, and the model the worker
+returns is structurally re-checked before it reaches the DOM: a face that is not one of the three, a
+placement matrix that is not six numbers, or samples that are not bytes is refused as a
+`renderer-error` rather than rendered. `PdfEmbedRenderer` parses nothing, so it is never routed to
+the worker.
+
 **Neither is in the default registry.** `createDefaultRendererRegistry()` still returns no PDF
 renderer, so an application that does nothing keeps 0.5.0's behaviour, and previewing a PDF is an
 explicit choice:

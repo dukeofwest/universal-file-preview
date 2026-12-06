@@ -1,6 +1,6 @@
 import { PreviewError } from "../errors.js";
 import { parseModel } from "../parsers/parse-model.js";
-import { errorMessage, PROTOCOL_VERSION, readParseRequest, type ResultMessage } from "./protocol.js";
+import { errorMessage, PROTOCOL_VERSION, readParseRequest, type ParseRequest, type ResultMessage } from "./protocol.js";
 import { prepareTransfer } from "./transfer.js";
 
 /**
@@ -26,16 +26,30 @@ export function installParserWorker(scope: ParserWorkerScope): void {
       if (Number.isSafeInteger(id) && (id as number) >= 1) scope.postMessage(errorMessage(id as number, new PreviewError("The parser worker received an invalid request.", "renderer-error")));
       return;
     }
-    let message: ResultMessage, transfer: ArrayBuffer[];
-    try {
-      const model = parseModel(request.format, new Uint8Array(request.bytes), request.name, { locale: request.locale ?? DEFAULT_LOCALE });
-      transfer = prepareTransfer(model, request.bytes);
-      message = { v: PROTOCOL_VERSION, type: "result", id: request.id, model };
-    } catch (error) {
-      scope.postMessage(errorMessage(request.id, error));
-      return;
-    }
-    scope.postMessage(message, transfer);
+    // PDF decompresses through the platform's own streams, so answering is asynchronous for that
+    // format; every other parser finishes before `answer` first yields. The viewer sends one parse
+    // at a time and cancels by terminating the worker, so requests do not overlap in practice —
+    // and each answer carries its own request's id, so two that did overlap could not be confused.
+    void answer(scope, request);
   });
   scope.postMessage({ v: PROTOCOL_VERSION, type: "ready" });
+}
+
+/** Parses one request and posts its model, or the error that stopped it. */
+async function answer(scope: ParserWorkerScope, request: ParseRequest): Promise<void> {
+  try {
+    const model = await parseModel(request.format, new Uint8Array(request.bytes), request.name, {
+      locale: request.locale ?? DEFAULT_LOCALE,
+      ...(request.limits ? { limits: request.limits } : {}),
+    });
+    const transfer = prepareTransfer(model, request.bytes);
+    const message: ResultMessage = { v: PROTOCOL_VERSION, type: "result", id: request.id, model };
+    // Posting is inside the try: a model the structured clone algorithm refuses would otherwise
+    // reject this promise, and a rejected promise in a worker is not an error event, so the viewer
+    // would sit out its parse timeout instead of being told what happened.
+    scope.postMessage(message, transfer);
+  } catch (error) {
+    try { scope.postMessage(errorMessage(request.id, error)); }
+    catch { /* The port itself will not take a message; only the viewer's timeout can end this. */ }
+  }
 }

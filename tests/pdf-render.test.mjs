@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { PdfRenderer } from "../dist/renderers/pdf-renderer.js";
 import { PdfEmbedRenderer } from "../dist/renderers/pdf-embed-renderer.js";
 import { createDefaultRendererRegistry } from "../dist/renderers/registry.js";
+import { parsePdf } from "../dist/parsers/pdf/pdf.js";
 import { makePdf, makeEncryptedPdf, makeContentPdf, makeImagePdf, rawImage } from "./helpers/pdf.mjs";
 
 // Phase B: both PDF renderers. Neither is in the default registry, because a PDF preview is a choice
@@ -67,6 +68,9 @@ const flatten = (element, out = []) => {
 };
 const textOf = element => element.textContent || element.children.map(textOf).join("\n");
 const context = (bytes, name = "sample.pdf") => ({ file: { name }, format: "pdf", bytes, signal: new AbortController().signal });
+const context_ = context;
+/** An element as structure and text, for comparing two renders of the same document. */
+const describe = element => JSON.stringify(flatten(element).map(node => [node.tagName, node.className, node.textContent, node.css]));
 
 test("neither PDF renderer is registered by default", () => {
   // The three existing detection tests assert this too; it is the contract that keeps 0.5.0's
@@ -381,4 +385,24 @@ test("a page whose image will not paint still shows its text", async t => {
   const instance = await new PdfRenderer().render(context(bytes));
   assert.equal(flatten(instance.element).some(node => node.className === "ufp-pdf-image"), false, "no empty box in its place");
   assert.match(textOf(instance.element), /Caption/);
+});
+
+test("the structure renderer renders a model parsed elsewhere exactly as one it parsed itself", async t => {
+  withDom(t);
+  const bytes = makePdf({ pages: [["First line", "Second line"], ["Page two"]], info: { Title: "A report" } });
+  const context = context_(bytes);
+  const renderer = new PdfRenderer();
+  const own = await renderer.render(context);
+  // The model the parser worker would send: the same parser, then through the structured clone the
+  // thread boundary performs, so a field that only survives by reference would be caught here.
+  const model = structuredClone(await parsePdf(bytes, "sample.pdf"));
+  const parsed = renderer.renderParsed(model, context);
+  assert.equal(describe(parsed.element), describe(own.element), "worker mode and main-thread mode build the same DOM");
+});
+
+test("the structure renderer refuses a model of another kind", async t => {
+  withDom(t);
+  const renderer = new PdfRenderer();
+  assert.throws(() => renderer.renderParsed({ kind: "word", title: "x", blocks: [] }, context(makePdf())),
+    error => error?.name === "PreviewError" && error.code === "renderer-error");
 });

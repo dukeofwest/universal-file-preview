@@ -1,7 +1,10 @@
 import type { FileFormat } from "../detection/detect-format.js";
+import { PreviewError } from "../errors.js";
 import type { PdfDocument, PdfImageInfo, PdfPageInfo, PdfTextItem } from "../model-extensions.js";
 import { luminanceOf, PALE_TEXT_LUMINANCE, parsePdf, type PdfParseOptions } from "../parsers/pdf/pdf.js";
+import type { DocumentModel } from "../worker/protocol.js";
 import type { FileRenderer, RendererContext, RendererInstance } from "./types.js";
+import { PARSES_IN_WORKER, type WorkerParsedRenderer } from "./worker-parsed.js";
 import { renderNotice } from "./xlsx-renderer.js";
 import { noticeEntries } from "./workbook-layout.js";
 import { contentWidth } from "./ooxml-renderers.js";
@@ -30,15 +33,31 @@ import { createImageUrl, revokeImageUrls } from "./image-url.js";
  * script. Positions and sizes reach the DOM only as numbers this library has bounded and rounded.
  * No URL from the document is ever placed in the DOM or fetched.
  */
-export class PdfRenderer implements FileRenderer {
+export class PdfRenderer implements FileRenderer, WorkerParsedRenderer {
   readonly formats: readonly FileFormat[] = ["pdf"];
+  /** This library's own renderer, so the parser worker may read the document for it. Internal. */
+  readonly [PARSES_IN_WORKER] = true as const;
 
   constructor(private readonly options: PdfParseOptions = {}) {}
+
+  /**
+   * The limits this renderer was given, for the worker to parse under. A document is then refused,
+   * or bounded, at exactly the same point in both modes.
+   */
+  get parseLimits(): Readonly<Record<string, number>> | undefined {
+    return this.options.limits as Readonly<Record<string, number>> | undefined;
+  }
 
   async render(context: RendererContext): Promise<RendererInstance> {
     const limits = this.options.limits ? { limits: this.options.limits } : {};
     const model = await parsePdf(context.bytes, context.file.name, { signal: context.signal, ...limits });
     return this.renderModel(model);
+  }
+
+  /** Renders a model parsed elsewhere (the parser worker). Internal. */
+  renderParsed(parsed: DocumentModel, _context: RendererContext): RendererInstance {
+    if (parsed.kind !== "pdf") throw new PreviewError("The document model does not match the renderer.", "renderer-error");
+    return this.renderModel(parsed);
   }
 
   /** Builds the DOM for a parsed document. Separate so a test can render a model it built itself. */

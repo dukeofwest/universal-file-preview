@@ -24,7 +24,7 @@ export interface WorkerClientOptions {
   readonly maxFileSize: number;
 }
 
-export interface WorkerParseOptions { readonly signal?: AbortSignal; readonly locale?: string }
+export interface WorkerParseOptions { readonly signal?: AbortSignal; readonly locale?: string; readonly limits?: Readonly<Record<string, number>> }
 
 /** The worker could not be started; the caller may fall back to parsing on the main thread. */
 export class WorkerStartupError extends PreviewError {}
@@ -89,7 +89,7 @@ export class WorkerClient {
       if (this.#state === "none") await this.#start();
       // A newer parse started while this one waited for "ready": this one is cancelled.
       if (this.#destroyed || signal?.aborted || call !== this.#calls) throw aborted(signal?.reason);
-      return await this.#post(format, bytes, name, options.locale);
+      return await this.#post(format, bytes, name, options.locale, options.limits);
     } finally {
       signal?.removeEventListener("abort", onAbort);
     }
@@ -118,11 +118,14 @@ export class WorkerClient {
     });
   }
 
-  #post(format: WorkerFormat, bytes: Uint8Array, name: string, locale: string | undefined): Promise<DocumentModel> {
+  #post(format: WorkerFormat, bytes: Uint8Array, name: string, locale: string | undefined, limits: Readonly<Record<string, number>> | undefined): Promise<DocumentModel> {
     const worker = this.#worker!, id = this.#nextId++;
     // A copy of exactly the view's bytes in a buffer of its own, transferred: the caller keeps its array.
     const buffer = bytes.slice().buffer;
-    const request: ParseRequest = { v: PROTOCOL_VERSION, type: "parse", id, format, name, ...(locale !== undefined ? { locale } : {}), bytes: buffer };
+    // The limits travel with the request so that the worker parses under exactly the limits the
+    // renderer was given; without them the same renderer would enforce different limits in the two
+    // modes, which is the kind of difference nobody finds until a document is refused in one of them.
+    const request: ParseRequest = { v: PROTOCOL_VERSION, type: "parse", id, format, name, ...(locale !== undefined ? { locale } : {}), ...(limits !== undefined ? { limits } : {}), bytes: buffer };
     return new Promise<DocumentModel>((resolve, reject) => {
       this.#pending = { id, format, resolve, reject };
       this.#state = "busy";

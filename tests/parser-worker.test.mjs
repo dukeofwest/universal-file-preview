@@ -4,12 +4,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
+import { NodeWorker, workerUrl } from "./helpers/node-worker.mjs";
 import { PreviewError } from "../dist/errors.js";
 import { parseModel } from "../dist/parsers/parse-model.js";
 import { installParserWorker } from "../dist/worker/worker-main.js";
 import { prepareTransfer } from "../dist/worker/transfer.js";
 import { WorkerClient } from "../dist/worker/worker-client.js";
 import { isBuiltInDocumentRenderer, createDefaultRendererRegistry } from "../dist/renderers/registry.js";
+import { PdfRenderer } from "../dist/renderers/pdf-renderer.js";
+import { PdfEmbedRenderer } from "../dist/renderers/pdf-embed-renderer.js";
 import { writeDemoSamples } from "../scripts/demo-samples.mjs";
 import { buildFixture, ooxmlFixtures } from "./helpers/ooxml-fixtures.mjs";
 import { makeOds, makeFods, makeOdt, OTT_MEDIA_TYPE } from "./helpers/odf.mjs";
@@ -17,18 +20,6 @@ import { securityFixtures } from "./helpers/security-fixtures.mjs";
 
 // The parser worker (Phase 2 step 6): the worker logic with a fake scope, the transfer preparation, and the
 // real thing in a Node worker thread driven through the viewer's WorkerClient.
-
-const workerUrl = new URL("./helpers/node-parser-worker.mjs", import.meta.url);
-
-/** The Web Worker interface the client uses, over a Node worker thread. */
-class NodeWorker {
-  #worker; #listeners = new Map();
-  constructor(options) { this.#worker = new Worker(workerUrl, options); }
-  addEventListener(type, listener) { const wrapped = type === "message" ? data => listener({ data }) : error => listener({ type, error }); this.#listeners.set(listener, [type, wrapped]); this.#worker.on(type, wrapped); }
-  removeEventListener(type, listener) { const entry = this.#listeners.get(listener); if (entry) { this.#worker.off(entry[0], entry[1]); this.#listeners.delete(listener); } }
-  postMessage(data, transfer) { this.#worker.postMessage(data, transfer); }
-  terminate() { void this.#worker.terminate(); }
-}
 
 /** Every model the tests can build: OOXML fixtures, demo samples, an ODS and a FODS workbook, and the security fixtures with images. */
 async function documents() {
@@ -71,24 +62,31 @@ test("prepareTransfer copies views that do not cover exactly their own buffer, a
   assert.deepEqual(inside.byteLength, 4, "the original view is left as it was");
 });
 
-test("the worker reports ready first, then answers each request with a result or a bounded error", () => {
+test("the worker reports ready first, then answers each request with a result or a bounded error", async () => {
   const posted = [];
   let listener;
   installParserWorker({ addEventListener(type, handler) { listener = handler; }, postMessage(message, transfer) { posted.push({ message, transfer }); } });
   assert.deepEqual(posted[0].message, { v: 1, type: "ready" });
+  // One PDF format reads through the platform's own decompression, which is asynchronous, so the
+  // worker answers every request from a task of its own rather than inside the message listener.
+  const settled = () => new Promise(resolve => setImmediate(resolve));
   const fixture = ooxmlFixtures.find(entry => entry.id === "docx-basic"), bytes = new Uint8Array(buildFixture(fixture));
   listener({ data: { v: 1, type: "parse", id: 1, format: "docx", name: "a.docx", bytes: bytes.slice().buffer } });
+  await settled();
   assert.equal(posted[1].message.type, "result"); assert.equal(posted[1].message.id, 1);
   assert.deepEqual(structuredClone(posted[1].message.model), structuredClone(mainThread({ format: "docx", bytes, name: "a.docx" })));
   // A file the parser refuses: the same code and message as in main-thread mode.
   const corrupt = new TextEncoder().encode("not a zip");
   let mainError; try { mainThread({ format: "xlsx", bytes: corrupt, name: "x.xlsx" }); } catch (error) { mainError = error; }
   listener({ data: { v: 1, type: "parse", id: 2, format: "xlsx", name: "x.xlsx", bytes: corrupt.slice().buffer } });
+  await settled();
   assert.deepEqual(posted[2].message, { v: 1, type: "error", id: 2, error: { code: mainError.code, message: mainError.message } });
   // An invalid request with a usable id is answered with renderer-error; without one it is ignored.
-  listener({ data: { v: 1, type: "parse", id: 3, format: "pdf", name: "x", bytes: new ArrayBuffer(1) } });
+  listener({ data: { v: 1, type: "parse", id: 3, format: "svg", name: "x", bytes: new ArrayBuffer(1) } });
+  await settled();
   assert.deepEqual(posted[3].message, { v: 1, type: "error", id: 3, error: { code: "renderer-error", message: "The parser worker received an invalid request." } });
   for (const data of [null, "parse", { v: 1, type: "parse" }, { id: -1 }]) listener({ data });
+  await settled();
   assert.equal(posted.length, 4);
 });
 
@@ -141,6 +139,10 @@ test("only the library's document renderers render worker models; renderParsed r
   assert.equal(isBuiltInDocumentRenderer(registry.get("png")), false);
   const custom = { formats: ["docx"], render() { return { element: {} }; }, renderParsed() { return { element: {} }; } };
   assert.equal(isBuiltInDocumentRenderer(custom), false, "a custom renderer is never given a worker model");
+  // The PDF renderer is not in the default registry, so it carries the internal mark instead of
+  // being named in registry.ts: naming it there would put the PDF reader in every bundle.
+  assert.equal(isBuiltInDocumentRenderer(new PdfRenderer()), true, "the PDF renderer parses in the worker");
+  assert.equal(isBuiltInDocumentRenderer(new PdfEmbedRenderer()), false, "the embedding renderer never parses at all");
   const word = { kind: "word", title: "t", blocks: [] }, workbook = { kind: "workbook", title: "t", sheets: [] };
   const context = { file: { name: "x" }, format: "docx", bytes: new Uint8Array(), signal: new AbortController().signal };
   assert.throws(() => registry.get("docx").renderParsed(workbook, context), error => error.code === "renderer-error");
