@@ -136,6 +136,29 @@ export function createImageUrl(bytes: Uint8Array, declaredType: string, liveUrls
   return url;
 }
 
+/**
+ * A `blob:` URL for a PDF, for the renderer that hands a document to the browser's own viewer.
+ *
+ * It lives here because this module is the one place where a document's bytes become a blob URL, and
+ * the reason for that rule applies to PDF as much as to SVG: a blob URL carries the origin of the
+ * page that created it, so what the browser does with the document matters. Unlike SVG, nothing here
+ * can sanitize a PDF — the browser's own viewer parses and draws it — so the bytes are passed
+ * through unchanged and the media type is fixed rather than taken from the file. The caller releases
+ * the URL with `revokePdfUrl` when its preview goes away.
+ *
+ * The bytes are copied because the caller's buffer may be reused or detached afterwards.
+ */
+export function createPdfUrl(bytes: Uint8Array): string {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return URL.createObjectURL(new Blob([copy.buffer], { type: "application/pdf" }));
+}
+
+/** Releases a URL made by createPdfUrl. Safe to call more than once. */
+export function revokePdfUrl(url: string): void {
+  URL.revokeObjectURL(url);
+}
+
 /** Revokes image URLs made by createImageUrl and empties the list. */
 export function revokeImageUrls(urls: string[]): void {
   for (const url of urls.splice(0)) { URL.revokeObjectURL(url); pixelsByUrl.delete(url); }

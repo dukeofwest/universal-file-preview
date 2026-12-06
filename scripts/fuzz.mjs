@@ -71,6 +71,12 @@ async function corpus() {
     { name: "d.otp", bytes: makeOdp({ ...slideOptions, mimetype: OTP_MEDIA_TYPE }) },
     { name: "d.fodp", bytes: makeFodp({ body: slideBody, automatic: `${slideLayout}${slideAutomatic}`, styles: slideStyles }) },
   );
+  const { makePdf, makeObjectStreamPdf, makeToUnicodePdf } = await import(pathToFileURL(join(root, "tests", "helpers", "pdf.mjs")));
+  files.push(
+    { name: "d.pdf", bytes: makePdf({ pages: [["Fuzz one", "second line"], ["page two"]], info: { Title: "Fuzz", Author: "Test" }, compress: true }) },
+    { name: "objstm.pdf", bytes: makeObjectStreamPdf({ lines: ["In an object stream"] }) },
+    { name: "cmap.pdf", bytes: makeToUnicodePdf() },
+  );
   const { svgSanitizerCases } = await import(pathToFileURL(join(root, "tests", "helpers", "security-fixtures.mjs")));
   for (const entry of svgSanitizerCases("http://attacker.invalid")) files.push({ name: "case.svg", bytes: new TextEncoder().encode(entry.svg) });
   // The small denial-of-service files (large ones would make each iteration slow).
@@ -148,17 +154,22 @@ import { parentPort } from "node:worker_threads";
 const { detectFormat } = await import(${JSON.stringify(pathToFileURL(join(root, "dist", "detection", "detect-format.js")).href)});
 const { parseModel } = await import(${JSON.stringify(pathToFileURL(join(root, "dist", "parsers", "parse-model.js")).href)});
 const { sanitizeSvg } = await import(${JSON.stringify(pathToFileURL(join(root, "dist", "renderers", "image-url.js")).href)});
+const { parsePdf } = await import(${JSON.stringify(pathToFileURL(join(root, "dist", "parsers", "pdf", "pdf.js")).href)});
 const documents = new Set(["docx", "xlsx", "pptx", "ods", "ots", "fods", "odt", "ott", "fodt", "odp", "otp", "fodp"]);
-parentPort.on("message", ({ name, bytes }) => {
+// The PDF reader is asynchronous, because stream decompression uses the platform's decompressor, so
+// the handler awaits: a rejected parse is caught by the same try as a thrown one.
+parentPort.on("message", async ({ name, bytes }) => {
   const started = performance.now();
   let result = "handled", detail;
   try {
     const format = detectFormat(name, "", bytes);
-    if (documents.has(format)) parseModel(format, bytes, name, { locale: "en-US" });
+    if (format === "pdf") await parsePdf(bytes, name);
+    else if (documents.has(format)) parseModel(format, bytes, name, { locale: "en-US" });
     else if (format === "svg") sanitizeSvg(bytes);
     // Also try the format the name suggests, so mutants that no longer look like their format are still parsed.
     const named = name.split(".").pop().toLowerCase();
-    if (named !== format && documents.has(named)) parseModel(named, bytes, name, { locale: "en-US" });
+    if (named !== format && named === "pdf") await parsePdf(bytes, name);
+    else if (named !== format && documents.has(named)) parseModel(named, bytes, name, { locale: "en-US" });
   } catch (error) {
     if (error?.name === "PreviewError") result = "refused";
     else { result = "bug"; detail = String(error?.stack ?? error).slice(0, 2000); }

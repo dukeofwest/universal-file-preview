@@ -24,29 +24,73 @@
       }
       input[type="file"]::file-selector-button:hover { background: #f7f8fa; }
       input[type="file"]:focus-visible::file-selector-button { outline: 2px solid #2768d8; outline-offset: 2px; }
+      .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
       @media (max-width: 600px) { body { padding: 12px; } header { align-items: flex-start; flex-direction: column; } }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <div><h1>Universal File Preview</h1><div>Choose an image or Office Open XML file to preview.</div></div>
-        <input id="file" type="file" aria-label="Choose a file to preview" />
+        <div><h1>Universal File Preview</h1><div>Choose an image, Office Open XML, OpenDocument or PDF file to preview.</div></div>
+        <div class="controls">
+          <input id="file" type="file" aria-label="Choose a file to preview" />
+        </div>
       </header>
       <div id="viewer"></div>
     </main>
     <script type="module">
-      import { FilePreviewer } from "../../dist/index.js";
+      import { FilePreviewer, PdfEmbedRenderer, PdfRenderer, createDefaultRendererRegistry } from "../../dist/index.js";
       const container = document.querySelector("#viewer");
       const sample = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420"><rect width="720" height="420" rx="24" fill="#e8f0ff"/><circle cx="360" cy="178" r="92" fill="#2768d8"/><path d="M320 178h80m-40-40v80" stroke="white" stroke-width="18" stroke-linecap="round"/><text x="360" y="340" text-anchor="middle" font-family="sans-serif" font-size="25" fill="#18375f">Select a file to preview</text></svg>`;
-      let viewer = new FilePreviewer({ container, file: { name: "welcome.svg", source: new TextEncoder().encode(sample) } });
-      await viewer.open();
+      const welcome = { name: "welcome.svg", source: new TextEncoder().encode(sample) };
+
+      /**
+       * The package's default registry has no PDF renderer at all, so registering one is the
+       * application's decision. This demo makes the choice most applications would: hand a PDF to
+       * the browser's own viewer, which draws the real page, and fall back to what this library
+       * reads itself — the text set where the document places it, in its colours, with its images —
+       * where the browser has no PDF viewer to hand it to.
+       */
+      function registryFor(embed) {
+        const registry = createDefaultRendererRegistry();
+        registry.register(embed ? new PdfEmbedRenderer() : new PdfRenderer());
+        return registry;
+      }
+
+      /**
+       * Whether to hand a PDF to the browser. `navigator.pdfViewerEnabled` is the browser's own
+       * answer to that question; a browser too old to have the property is given the benefit of the
+       * doubt, because a frame that fails is caught below and a working viewer is the better result.
+       */
+      const browserHasPdfViewer = () => navigator.pdfViewerEnabled !== false;
+
+      let viewer, embedding = true;
+
+      /** Rebuilds the viewer, because its registry is chosen when the viewer is created. */
+      async function build(file, embed) {
+        viewer?.destroy();
+        embedding = embed;
+        viewer = new FilePreviewer({ container, registry: registryFor(embed), file });
+        await viewer.open();
+      }
+
+      /** Shows a file, dropping to this library's own PDF reader if the browser's viewer will not do. */
+      async function show(file) {
+        try {
+          await build(file, browserHasPdfViewer());
+        } catch (error) {
+          // The browser could not show it: read it here instead, rather than leave an empty frame.
+          if (!embedding) return; // Already this library's own reader; its error state is on screen.
+          try { await build(file, false); } catch { /* The viewer renders its typed error state. */ }
+        }
+      }
+
+      await show(welcome);
       document.querySelector("#file").addEventListener("change", async event => {
-        const file = event.target.files?.[0]; if (!file) return;
-        try { await viewer.load({ name: file.name, source: file, mimeType: file.type }); }
-        catch { /* The viewer renders its typed error state. */ }
+        const file = event.target.files?.[0];
+        if (file) await show({ name: file.name, source: file, mimeType: file.type });
       });
-      window.addEventListener("pagehide", () => viewer.destroy(), { once: true });
+      window.addEventListener("pagehide", () => viewer?.destroy(), { once: true });
     </script>
   </body>
 </html>

@@ -21,6 +21,7 @@ The commands use the package name configured in `package.json`.
 ## Requirements
 
 - **Browser:** a DOM-capable browser with `Blob`, `URL.createObjectURL`, `fetch`, `AbortController`, and image element support; module workers for the optional worker mode. The project has no tested minimum browser-version matrix yet.
+- **PDF reading** additionally needs `DecompressionStream`, which the PDF reader uses instead of this project's ZIP inflater because a PDF stream does not declare its decompressed size. Where it is absent, a PDF's compressed streams are reported as unreadable rather than failing the preview, so page sizes and metadata still appear and the text does not. `PdfEmbedRenderer` additionally needs `frame-src blob:` in the page's Content Security Policy, and a browser that has a PDF viewer of its own.
 - **JavaScript:** the package is emitted as ES modules targeting ES2022. CommonJS output is not provided.
 - **Node.js for development:** CI currently runs on Node.js 22. A minimum supported development Node.js version has not been declared.
 - **Dependencies:** no runtime dependencies or peer dependencies. TypeScript is the only declared development dependency.
@@ -83,7 +84,7 @@ npm run build
 npm pack
 ```
 
-The currently published version is `0.4.0`; after `npm pack`, install the generated `dukeofwest-universal-file-preview-0.4.0.tgz` from the project directory into the consumer. For a future version, use the filename printed by `npm pack`. This local workflow does not require the package to be published. `npm pack --dry-run` lists the files without creating a tarball.
+The latest published version is `0.5.0` (the registry was checked on 2026-12-06); after `npm pack`, install the generated `dukeofwest-universal-file-preview-<version>.tgz` from the project directory into the consumer, using the filename `npm pack` prints. This local workflow does not require the package to be published. `npm pack --dry-run` lists the files without creating a tarball.
 
 ## Bundlers and frameworks
 

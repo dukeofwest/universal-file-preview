@@ -106,7 +106,7 @@ export class FilePreviewer {
    */
   async #renderInWorker(worker: WorkerClient, renderer: ParsedModelRenderer, format: WorkerFormat, context: RendererContext, generation: number): Promise<RendererInstance> {
     let model;
-    try { model = await worker.parse(format, context.bytes, context.file.name, { signal: context.signal, locale: viewerLocale() }); }
+    try { model = await worker.parse(format, context.bytes, context.file.name, { signal: context.signal, locale: viewerLocale(), ...(renderer.parseLimits ? { limits: renderer.parseLimits } : {}) }); }
     catch (error) {
       if (error instanceof WorkerStartupError && this.#fallback === "main-thread" && !context.signal.aborted && generation === this.#generation) return renderer.render(context);
       throw error;

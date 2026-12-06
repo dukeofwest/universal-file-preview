@@ -23,6 +23,23 @@ const specifiedCodes = {
   "odf.unsupported.slide-content": "warning", // added in 4.2: slide content this preview cannot show
   "odf.unsupported.notes": "info", // added in 4.2: speaker notes are not shown
   "odf.approximated.shapes": "accuracy", // added in 4.4: an outline drawn as a rectangle
+  "pdf.text-only": "accuracy", // PDF phase B: structure and text, not page layout
+  "pdf.damaged": "warning",
+  "pdf.unsupported.filter": "warning",
+  "pdf.stream.undecodable": "warning",
+  "pdf.unsupported.actions": "warning",
+  "pdf.unsupported.embedded-files": "warning",
+  "pdf.unsupported.annotations": "info",
+  "pdf.external-links": "warning",
+  "pdf.bounds.pages": "warning",
+  "pdf.text.missing": "accuracy",
+  "pdf.text.unmapped": "accuracy", // characters a font gives no mapping back to text for
+  "pdf.text.pale": "accuracy", // text painted on a background this preview does not draw
+  "pdf.bounds.image": "warning", // dimensions past the preview's limit
+  "pdf.unsupported.image": "warning", // a codec or colour space this preview does not decode
+  "pdf.unsupported.inline-image": "warning", // an image written into the content stream itself
+  "pdf.unsupported.form": "warning", // a reusable content group, whose own content is not followed
+  "pdf.unsupported.color-space": "info", // an indexed, pattern or Lab colour, left as it was
   "odf.bounds.slides": "warning", // added in 4.2: slides past the preview limit
   "odf.bounds.slide-elements": "warning", // added in 4.2: objects past the per-slide limit // added in M3.6: paragraphs past a cell's limit
   "odf.unsupported.drawings": "warning",

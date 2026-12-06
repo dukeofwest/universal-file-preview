@@ -315,7 +315,7 @@ test("the worker side reads only exact parse requests", () => {
   assert.deepEqual(readParseRequest(base), base);
   assert.deepEqual(readParseRequest({ ...base, locale: "en-US" }), { ...base, locale: "en-US" });
   const invalid = [
-    { ...base, v: 2 }, { ...base, type: "result" }, { ...base, id: 0 }, { ...base, id: "3" }, { ...base, format: "svg" }, { ...base, format: "pdf" },
+    { ...base, v: 2 }, { ...base, type: "result" }, { ...base, id: 0 }, { ...base, id: "3" }, { ...base, format: "svg" }, { ...base, format: "png" },
     { ...base, name: 5 }, { ...base, name: "n".repeat(1025) }, { ...base, locale: "en US" }, { ...base, locale: "x".repeat(65) }, { ...base, locale: "<script>" },
     { ...base, bytes: new Uint8Array(4) }, { ...base, bytes: "AAAA" }, { ...base, extra: 1 }, Object.assign(Object.create({ polluted: true }), base), null, [], "parse",
   ];

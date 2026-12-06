@@ -5,6 +5,8 @@ import { parseFodp } from "./odf/odp-flat.js";
 import { parseOdp } from "./odf/odp.js";
 import { parseOdt } from "./odf/odt.js";
 import { parseDocx, parsePptx } from "./ooxml.js";
+import type { PdfLimits } from "./pdf/document.js";
+import { parsePdf } from "./pdf/pdf.js";
 import { parseXlsx } from "./xlsx.js";
 import type { DocumentModel, WorkerFormat } from "../worker/protocol.js";
 
@@ -17,9 +19,22 @@ export interface ParseModelOptions {
   readonly locale: string;
   /** Cooperative cancellation (OpenDocument parsers); the worker is terminated instead. */
   readonly signal?: AbortSignal;
+  /**
+   * Limit overrides for the formats that take them (PDF). Names the format does not know are
+   * rejected by the parser, so this cannot introduce a limit that does not exist.
+   */
+  readonly limits?: Readonly<Record<string, number>>;
 }
 
-export function parseModel(format: WorkerFormat, bytes: Uint8Array, name: string, options: ParseModelOptions): DocumentModel {
+/**
+ * Every format but PDF is parsed synchronously, and the renderers rely on that: each calls this for
+ * its own format and renders the model it gets back without awaiting. PDF decompresses through the
+ * platform's own streams, which is asynchronous, so a caller that may be given any format — the
+ * parser worker — must await the result.
+ */
+export function parseModel(format: Exclude<WorkerFormat, "pdf">, bytes: Uint8Array, name: string, options: ParseModelOptions): DocumentModel;
+export function parseModel(format: WorkerFormat, bytes: Uint8Array, name: string, options: ParseModelOptions): DocumentModel | Promise<DocumentModel>;
+export function parseModel(format: WorkerFormat, bytes: Uint8Array, name: string, options: ParseModelOptions): DocumentModel | Promise<DocumentModel> {
   const signal = options.signal ? { signal: options.signal } : {};
   switch (format) {
     case "docx": return parseDocx(bytes, name);
@@ -31,6 +46,9 @@ export function parseModel(format: WorkerFormat, bytes: Uint8Array, name: string
     case "fodt": return parseFodt(bytes, name, signal);
     case "odp": case "otp": return parseOdp(bytes, name, signal);
     case "fodp": return parseFodp(bytes, name, signal);
+    // The limits are a plain record here; resolvePdfLimits checks every name against the real set
+    // and every value for being a positive safe integer, and throws on anything else.
+    case "pdf": return parsePdf(bytes, name, { ...signal, ...(options.limits ? { limits: options.limits as Partial<PdfLimits> } : {}) });
   }
 }
 

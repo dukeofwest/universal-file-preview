@@ -22,7 +22,7 @@ Creates a viewer and appends its DOM to `options.container`. The viewer styleshe
 | `maxFileSize` | `number` | `128 * 1024 * 1024` | Maximum input size in bytes; must be a positive safe integer. |
 | `registry` | `RendererRegistry` | default registry | Renderer registry to use. |
 | `styleNonce` | `string` | none | Nonce for the fallback `<style>` element, used only in browsers without constructable stylesheets, so a Content Security Policy without `'unsafe-inline'` can allow it. Must be a non-empty string. |
-| `worker` | `PreviewWorkerOptions` | none | Parse DOCX, XLSX, PPTX, OpenDocument spreadsheet (ODS, OTS, FODS) and OpenDocument text (ODT, OTT, FODT) files in a Web Worker (see [Worker mode](#worker-mode)). Without it, parsing runs on the main thread. |
+| `worker` | `PreviewWorkerOptions` | none | Parse DOCX, XLSX, PPTX, OpenDocument spreadsheet (ODS, OTS, FODS), OpenDocument text (ODT, OTT, FODT), OpenDocument presentation (ODP, OTP, FODP) and PDF files in a Web Worker (see [Worker mode](#worker-mode)). Without it, parsing runs on the main thread. |
 
 ### Worker mode
 
@@ -41,6 +41,8 @@ With `worker` set, the viewer parses the built-in document formats in a worker t
 - `startupTimeout` limits the time from `create()` until the worker is ready. `timeout` limits the time from sending a file to the worker until its result arrives; when it expires, the worker is terminated and the load fails with `resource-limit`. Receiving, checking, and rendering the result happen afterwards on the main thread and are not covered by a timeout.
 - `fallback` decides what happens when the worker cannot be created or does not become ready (for example, a Content Security Policy blocks it): `"error"` fails the load with a `PreviewError`; `"main-thread"` parses on the main thread instead, without a timeout. It never applies to cancelled loads or to failures after the worker was ready.
 - Every result from the worker is checked before rendering: the message format, the document model's structure, and the same output limits as in main-thread mode, so both modes accept the same files.
+- A renderer's own parse limits travel with the request, so a renderer constructed with limits of its own — `new PdfRenderer({ limits })` — enforces exactly those limits in both modes. A limit name the format does not know fails the parse rather than being ignored.
+- PDF is the one format whose parsing is asynchronous, because it decompresses through the platform's own `DecompressionStream`. `PdfRenderer` is parsed in the worker like the other document renderers; `PdfEmbedRenderer` parses nothing at all, so it is never routed there.
 - A worker runs in the same browser process as the page: worker mode keeps the page responsive and makes parsing interruptible, but it takes somewhat longer overall and needs more memory at its peak, because the worker's copy of a document and the page's copy exist at the same time (measured for the largest accepted workbooks: about 0.55 to 0.9 GB above idle in worker mode, against about 0.4 GB in main-thread mode).
 
 ```ts

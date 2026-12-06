@@ -101,7 +101,7 @@ export class DocxRenderer implements FileRenderer {
  * same document fitted smaller whenever it had something to report. Measuring also makes the fit
  * correct for an embedder who gives the scroll area padding of its own.
  */
-function contentWidth(parent: HTMLElement): number {
+export function contentWidth(parent: HTMLElement): number {
   // No computed style outside a browser (a server-rendered DOM, for one): the padding is then unknown
   // rather than zero, so the width is used as it stands instead of guessing at it.
   const style = typeof getComputedStyle === "function" ? getComputedStyle(parent) : undefined;
