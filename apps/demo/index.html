@@ -25,10 +25,6 @@
       input[type="file"]::file-selector-button:hover { background: #f7f8fa; }
       input[type="file"]:focus-visible::file-selector-button { outline: 2px solid #2768d8; outline-offset: 2px; }
       .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-      .controls label { font-size: 14px; color: #49525c; }
-      .controls select { font: 14px/1.45 system-ui, sans-serif; padding: 5px 7px; border: 1px solid #c8cdd3; border-radius: 5px; background: #fff; color: inherit; }
-      #pdf-mode-note { max-width: 70ch; margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: #49525c; }
-      #pdf-mode-note code { background: #fff; border: 1px solid #dde1e6; border-radius: 3px; padding: 0 3px; }
       @media (max-width: 600px) { body { padding: 12px; } header { align-items: flex-start; flex-direction: column; } }
     </style>
   </head>
@@ -37,23 +33,9 @@
       <header>
         <div><h1>Universal File Preview</h1><div>Choose an image, Office Open XML, OpenDocument or PDF file to preview.</div></div>
         <div class="controls">
-          <label for="pdf-mode">PDF preview</label>
-          <select id="pdf-mode" aria-describedby="pdf-mode-note">
-            <option value="text">Structure and text (this library reads it)</option>
-            <option value="embed">Browser's own viewer (iframe over a blob: URL)</option>
-            <option value="none">Not registered (the package default)</option>
-          </select>
           <input id="file" type="file" aria-label="Choose a file to preview" />
         </div>
       </header>
-      <p id="pdf-mode-note">
-        Neither PDF renderer is in the default registry, so an application opts in. "Structure and text" shows what this
-        library itself reads: each page at its own size with its text set where the document places it — the right text in
-        the right place, in its own colours and pictures, in substituted fonts, with no rules or drawings. "Browser's own
-        viewer" hands the bytes to the browser, which needs <code>frame-src blob:</code> in a page's Content Security
-        Policy and only works where the browser has a PDF viewer — if you get an empty frame or a download prompt, that
-        is the answer for this environment.
-      </p>
       <div id="viewer"></div>
     </main>
     <script type="module">
@@ -61,39 +43,52 @@
       const container = document.querySelector("#viewer");
       const sample = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420"><rect width="720" height="420" rx="24" fill="#e8f0ff"/><circle cx="360" cy="178" r="92" fill="#2768d8"/><path d="M320 178h80m-40-40v80" stroke="white" stroke-width="18" stroke-linecap="round"/><text x="360" y="340" text-anchor="middle" font-family="sans-serif" font-size="25" fill="#18375f">Select a file to preview</text></svg>`;
       const welcome = { name: "welcome.svg", source: new TextEncoder().encode(sample) };
-      const mode = document.querySelector("#pdf-mode");
-      let viewer, current = welcome;
 
       /**
-       * A registry for the chosen PDF mode. The package's default registry has no PDF renderer, so
-       * registering one is the application's decision — this is the whole of what that takes.
+       * The package's default registry has no PDF renderer at all, so registering one is the
+       * application's decision. This demo makes the choice most applications would: hand a PDF to
+       * the browser's own viewer, which draws the real page, and fall back to what this library
+       * reads itself — the text set where the document places it, in its colours, with its images —
+       * where the browser has no PDF viewer to hand it to.
        */
-      function registryFor(choice) {
+      function registryFor(embed) {
         const registry = createDefaultRendererRegistry();
-        if (choice === "text") registry.register(new PdfRenderer());
-        else if (choice === "embed") registry.register(new PdfEmbedRenderer());
+        registry.register(embed ? new PdfEmbedRenderer() : new PdfRenderer());
         return registry;
       }
 
-      /** Rebuilds the viewer, because a registry is chosen when a viewer is created. */
-      async function build(file) {
+      /**
+       * Whether to hand a PDF to the browser. `navigator.pdfViewerEnabled` is the browser's own
+       * answer to that question; a browser too old to have the property is given the benefit of the
+       * doubt, because a frame that fails is caught below and a working viewer is the better result.
+       */
+      const browserHasPdfViewer = () => navigator.pdfViewerEnabled !== false;
+
+      let viewer, embedding = true;
+
+      /** Rebuilds the viewer, because its registry is chosen when the viewer is created. */
+      async function build(file, embed) {
         viewer?.destroy();
-        viewer = new FilePreviewer({ container, registry: registryFor(mode.value), file });
+        embedding = embed;
+        viewer = new FilePreviewer({ container, registry: registryFor(embed), file });
         await viewer.open();
-        current = file;
       }
 
-      await build(welcome);
+      /** Shows a file, dropping to this library's own PDF reader if the browser's viewer will not do. */
+      async function show(file) {
+        try {
+          await build(file, browserHasPdfViewer());
+        } catch (error) {
+          // The browser could not show it: read it here instead, rather than leave an empty frame.
+          if (!embedding) return; // Already this library's own reader; its error state is on screen.
+          try { await build(file, false); } catch { /* The viewer renders its typed error state. */ }
+        }
+      }
+
+      await show(welcome);
       document.querySelector("#file").addEventListener("change", async event => {
-        const file = event.target.files?.[0]; if (!file) return;
-        const chosen = { name: file.name, source: file, mimeType: file.type };
-        try { current = chosen; await viewer.load(chosen); }
-        catch { /* The viewer renders its typed error state. */ }
-      });
-      // Switching mode re-opens whatever is on screen, so the same file can be compared both ways.
-      mode.addEventListener("change", async () => {
-        try { await build(current); }
-        catch { /* The viewer renders its typed error state. */ }
+        const file = event.target.files?.[0];
+        if (file) await show({ name: file.name, source: file, mimeType: file.type });
       });
       window.addEventListener("pagehide", () => viewer?.destroy(), { once: true });
     </script>
