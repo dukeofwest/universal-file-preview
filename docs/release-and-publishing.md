@@ -41,7 +41,7 @@ Publishing is never automatic: CI tests every push and pull request but does not
 
 ## Next patch release command checklist
 
-The following is a reference checklist for a future `0.1.2` release. Review its output and obtain explicit maintainer approval before running the commit, push, tag, or publish commands.
+The following is a reference checklist for a future `0.6.1` release. Review its output and obtain explicit maintainer approval before running the commit, push, tag, or publish commands.
 
 ```sh
 npm version patch --no-git-tag-version
@@ -51,20 +51,20 @@ npm test
 npm run typecheck
 npm pack --dry-run
 npm pack
-npm install --prefix ../ufp-consumer ./dukeofwest-universal-file-preview-0.1.2.tgz
+npm install --prefix ../ufp-consumer ./dukeofwest-universal-file-preview-0.6.1.tgz
 ```
 
 Initialize `../ufp-consumer` as a clean npm project before the local tarball install. In that consumer directory, verify the root ESM import, generated TypeScript declarations, and CSS subpath with the consumer's bundler. `npm pack --dry-run` alone does not verify imports.
 
-After updating the changelog for `0.1.2` and reviewing the exact file list, the following commands show the release sequence. Inspect `git status` and `git log origin/main..HEAD` before pushing because a push of `main` sends every commit in that range.
+After updating the changelog for `0.6.1` and reviewing the exact file list, the following commands show the release sequence. Inspect `git status` and `git log origin/main..HEAD` before pushing because a push of `main` sends every commit in that range.
 
 ```sh
 git status --short --branch
 git diff --check
 git add package.json package-lock.json README.md CHANGELOG.md SECURITY.md apps/demo/server.mjs .github docs
-git commit -m "chore: prepare 0.1.2 release"
-git tag v0.1.2
-git push origin main v0.1.2
+git commit -m "chore: prepare 0.6.1 release"
+git tag v0.6.1
+git push origin main v0.6.1
 ```
 
 Once that remote change is approved and verified, publish by starting the workflow on `main`:
@@ -80,6 +80,13 @@ Do not paste npm tokens into chat, files, or command history. Authenticate throu
 The extension in `vscode-extension/` is versioned and released separately from the npm package; its
 version (`0.1.0`) is unrelated to the library's. It vendors a built copy of the library, and which
 build is recorded in the package at `media/vendor/VERSION`.
+
+Release 0.1.0 has been prepared and reviewed but **not authorized or published**. What was verified,
+what was not, and the proposed versioning are recorded in
+[the 0.1.0 release report](./release-report-vscode-0.1.0.md), along with the test, security and
+dependency reports and the end-to-end checks that still need a person at a screen. That report also
+records the determination that **the npm library needs no new version** for this release: `src/`,
+`tests/`, `styles.css` and the lockfile are byte-identical to the published `v0.6.0`.
 
 - Marketplace status: **not published**. A publisher account exists at
   [marketplace.visualstudio.com/manage/publishers/dukeofwest](https://marketplace.visualstudio.com/manage/publishers/dukeofwest),

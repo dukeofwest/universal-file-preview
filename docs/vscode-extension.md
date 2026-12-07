@@ -136,8 +136,12 @@ code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1
 
 ## Publishing
 
-Not done, and not automated. Publishing to the Marketplace is a separate, explicit step, and it
-needs:
+Not done, and not automated. What was verified before 0.1.0 was proposed for release — the test,
+security and dependency reports, the package contents, the versioning proposal, and the end-to-end
+checks that still need a person at a screen — is recorded in
+[the 0.1.0 release report](./release-report-vscode-0.1.0.md).
+
+Publishing to the Marketplace is a separate, explicit step, and it needs:
 
 1. the publisher `dukeofwest` on the Marketplace, whose ID must match `"publisher"` in
    `vscode-extension/package.json` exactly — a mismatch is rejected on upload;
