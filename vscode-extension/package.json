@@ -5,9 +5,19 @@
   "version": "0.1.0",
   "publisher": "dukeofwest",
   "license": "MIT",
+  "icon": "icon.png",
+  "pricing": "Free",
+  "galleryBanner": {
+    "color": "#1D1D1F",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
   "categories": [
     "Visualization",
     "Other"
