@@ -7,12 +7,10 @@
  * wrong in the library and is fixed there, which is the point of the split.
  */
 
+import { describe, readIncoming } from "./incoming.js";
+
 /** The small part of the webview API this page uses. */
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
-
-type Incoming =
-  | { readonly type: "file"; readonly name: string; readonly bytes: Uint8Array; readonly useBrowserViewer: boolean }
-  | { readonly type: "error"; readonly reason: string };
 
 interface PreviewerLike {
   open(): Promise<void>;
@@ -25,12 +23,17 @@ interface LibraryModule {
   createDefaultRendererRegistry: () => { register(renderer: unknown): unknown; get(format: string): unknown };
 }
 
-export {}; // This file is a module, not a script in the page's global scope.
-
 const api = acquireVsCodeApi();
 const state = document.querySelector("#state") as HTMLElement;
 const container = document.querySelector("#viewer") as HTMLElement;
-const libraryUrl = (document.querySelector("script[data-library]") as HTMLScriptElement | null)?.dataset["library"] ?? "";
+const script = document.querySelector("script[data-library]") as HTMLScriptElement | null;
+const libraryUrl = script?.dataset["library"] ?? "";
+/**
+ * The page's nonce, handed to the library so that the stylesheet it adds carries one too. Engines
+ * with constructable stylesheets never need it — the library adopts its styles instead of adding a
+ * `<style>` element — but passing it means the policy needs no `'unsafe-inline'` either way.
+ */
+const styleNonce = script?.dataset["styleNonce"] ?? "";
 
 /** What this environment turned out to support, reported once so it is observed and not assumed. */
 const environment = {
@@ -44,26 +47,19 @@ let viewer: PreviewerLike | undefined;
 stage("module loaded");
 
 window.addEventListener("message", event => {
-  const message = readMessage(event.data);
-  if (!message) {
+  const decoded = readIncoming(event.data);
+  if (!decoded) {
     // Never silent: a message this page does not recognise is the kind of fault that otherwise
     // leaves the panel sitting on its opening line with nothing to explain it.
     stage(`unrecognised message: ${describe(event.data)}`);
     return;
   }
+  const message = decoded.message;
   if (message.type === "error") { show(message.reason); return; }
-  stage(`received ${message.bytes.length} bytes as ${environment.bytesArrivedAs}`);
+  environment.bytesArrivedAs = decoded.shape;
+  stage(`received ${message.bytes.length} bytes as ${decoded.shape}`);
   void preview(message.name, message.bytes, message.useBrowserViewer);
 });
-
-/** A one-line description of a value, for a message this page could not read. */
-function describe(value: unknown): string {
-  if (typeof value !== "object" || value === null) return typeof value;
-  const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).slice(0, 6).join(", ");
-  const kind = record["bytes"] === undefined ? "no bytes" : (record["bytes"] as object)?.constructor?.name ?? typeof record["bytes"];
-  return `type=${String(record["type"])} keys=[${keys}] bytes=${kind}`;
-}
 
 /** Progress, so that a preview which stops somewhere says where. */
 function stage(what: string): void {
@@ -83,44 +79,6 @@ function report(reason: string): void {
 
 api.postMessage({ type: "ready" });
 
-/** A message from the extension host, in its exact shape, or undefined when it is not one. */
-function readMessage(value: unknown): Incoming | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const message = value as Record<string, unknown>;
-  if (message["type"] === "error") {
-    return typeof message["reason"] === "string" ? { type: "error", reason: message["reason"] } : undefined;
-  }
-  if (message["type"] !== "file" || typeof message["name"] !== "string") return undefined;
-  const bytes = asBytes(message["bytes"]);
-  if (!bytes) return undefined;
-  return { type: "file", name: message["name"], bytes, useBrowserViewer: message["useBrowserViewer"] === true };
-}
-
-/**
- * The document's bytes, however the webview's message channel delivered them. Recent versions pass
- * a typed array through untouched; older ones serialise it to a plain object of numbered keys, and
- * a preview must not depend on which. What arrived is recorded rather than guessed at.
- */
-function asBytes(value: unknown): Uint8Array | undefined {
-  if (value instanceof Uint8Array) { environment.bytesArrivedAs = "Uint8Array"; return value; }
-  if (value instanceof ArrayBuffer) { environment.bytesArrivedAs = "ArrayBuffer"; return new Uint8Array(value); }
-  if (Array.isArray(value)) { environment.bytesArrivedAs = "Array"; return Uint8Array.from(value as number[]); }
-  if (typeof value === "object" && value !== null) {
-    // A Node Buffer that was serialised on its way here, which is what an older channel produces.
-    const buffer = value as { type?: unknown; data?: unknown };
-    if (buffer.type === "Buffer" && Array.isArray(buffer.data)) {
-      environment.bytesArrivedAs = "serialised Buffer";
-      return Uint8Array.from(buffer.data as number[]);
-    }
-    const entries = Object.values(value as Record<string, unknown>);
-    if (entries.every(entry => typeof entry === "number")) {
-      environment.bytesArrivedAs = "numbered object";
-      return Uint8Array.from(entries as number[]);
-    }
-  }
-  return undefined;
-}
-
 async function preview(name: string, bytes: Uint8Array, useBrowserViewer: boolean): Promise<void> {
   try {
     const library = (await import(libraryUrl)) as LibraryModule;
@@ -129,6 +87,7 @@ async function preview(name: string, bytes: Uint8Array, useBrowserViewer: boolea
       container,
       registry: registryFor(library, embedWanted(useBrowserViewer)),
       file: { name, source: bytes },
+      ...(styleNonce ? { styleNonce } : {}),
       ...workerOption(),
     });
     await viewer.open();
