@@ -13,14 +13,17 @@
 !CHANGELOG.md
 !icon.png
 
-# The compiled extension host, and the webview plus the vendored library it loads.
-!out/**
-!media/**
-
-# Source maps point at TypeScript that is not in the package, and nothing reads them in a published
-# extension.
-out/**/*.map
-media/**/*.map
+# The compiled extension host, and the webview plus the vendored library it loads. Named by the
+# exact shape of what the build produces, not as `out/**` and `media/**`: those two directories are
+# not tracked by git, so a stray file in one of them — a backup, a note, a key, output from an
+# older build — is invisible to review and would be packaged. The allowlist has to hold there most
+# of all, which means re-including file kinds rather than whole trees. This is also why no `*.map`
+# exclusion is needed below: a map is not a kind that is ever added back.
+!out/*.js
+!media/webview/*.js
+!media/vendor/styles.css
+!media/vendor/VERSION
+!media/vendor/dist/**/*.js
 
 # LICENSE.txt is not kept here: the packer copies the repository's single LICENSE into the package,
 # so there is one copy of it to keep correct rather than two.

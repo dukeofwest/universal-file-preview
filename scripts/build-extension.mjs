@@ -27,6 +27,13 @@ if (!existsSync(join(root, "dist", "index.js"))) {
   process.exit(1);
 }
 
+// Cleared before anything is compiled, not just `media/vendor`. Neither directory is tracked by
+// git, so output from an older build — a webview module since renamed, a library file since
+// removed — would otherwise sit there unnoticed and be packaged along with the current build.
+console.log("clearing previous output...");
+await rm(join(extension, "out"), { recursive: true, force: true });
+await rm(media, { recursive: true, force: true });
+
 console.log("compiling the extension host...");
 run("npx", ["tsc", "-p", "vscode-extension/tsconfig.json"]);
 

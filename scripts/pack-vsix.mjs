@@ -38,11 +38,31 @@ for await (const path of walk(extension)) {
 files.sort((a, b) => (a.name < b.name ? -1 : 1));
 
 for (const needed of [...REQUIRED_FILES, manifest.icon]) {
-  if (!files.some(file => file.name === needed)) throw new Error(`.vscodeignore excludes ${needed}, which the package needs.`);
+  if (files.some(file => file.name === needed)) continue;
+  // Which of the two it is matters to whoever has to fix it, and the packer knows: a file that is
+  // on disk but not in the list was excluded by a rule, and one that is not on disk was not built.
+  const onDisk = existsSync(join(extension, needed));
+  throw new Error(onDisk
+    ? `.vscodeignore excludes ${needed}, which the package needs.`
+    : `${needed} has not been built. Run \`npm run build && node scripts/build-extension.mjs\` first.`);
 }
 // The repository's single licence, carried into the package rather than kept as a second copy in
 // the extension directory that could drift away from the first.
 const licence = await readFile(join(root, "LICENSE"));
+
+/**
+ * A compiled file without its trailing `//# sourceMappingURL=` comment.
+ *
+ * Source maps are not packaged — they point at TypeScript the package does not contain — so the
+ * comment that names one is a reference to a file that will never be there, and the editor's
+ * developer tools report a missing map for every script the preview loads. Dropping the comment is
+ * the whole of the fix; nothing else in the file changes.
+ */
+function withoutMapComment(data) {
+  const text = data.toString("utf8");
+  const stripped = text.replace(/\r?\n?\/\/# sourceMappingURL=[^\r\n]*\s*$/, "\n");
+  return stripped === text ? data : Buffer.from(stripped, "utf8");
+}
 
 /** Every file under a directory, depth first, skipping nothing: .vscodeignore decides. */
 async function* walk(directory) {
@@ -74,7 +94,10 @@ function crc32(bytes) {
 // --- the archive ---------------------------------------------------------------------------------
 
 const entries = [];
-for (const file of files) entries.push({ name: `extension/${file.name}`, data: await readFile(file.path) });
+for (const file of files) {
+  const data = await readFile(file.path);
+  entries.push({ name: `extension/${file.name}`, data: file.name.endsWith(".js") ? withoutMapComment(data) : data });
+}
 entries.push({ name: "extension/LICENSE.txt", data: licence });
 entries.push({ name: "extension.vsixmanifest", data: Buffer.from(vsixManifest(manifest), "utf8") });
 entries.push({ name: "[Content_Types].xml", data: Buffer.from(contentTypes(entries.map(entry => entry.name)), "utf8") });

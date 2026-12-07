@@ -136,3 +136,15 @@ declare module "vscode" {
 
 /** The API returns `Thenable`, which is `PromiseLike` by another name. */
 interface Thenable<T> extends PromiseLike<T> {}
+
+/**
+ * The two globals this extension uses that are neither the editor's API nor part of ES2022.
+ *
+ * Declared here rather than by adding `@types/node` or the DOM library: the point of this file is
+ * that the extension compiles against a stated surface and takes no typings dependency, and both
+ * of these are present in the extension host and in a webview alike, under the same names.
+ */
+declare const crypto: {
+  getRandomValues<T extends Uint8Array>(array: T): T;
+};
+declare function setTimeout(handler: () => void, timeout: number): unknown;

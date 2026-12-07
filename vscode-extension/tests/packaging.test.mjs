@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 //   node --test vscode-extension/tests/*.test.mjs
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const { REQUIRED_FIELDS, contentTypes, escapeXml, globToRegExp, ignored, parseIgnore, vsixManifest } =
+const { REQUIRED_FIELDS, REQUIRED_FILES, contentTypes, escapeXml, globToRegExp, ignored, parseIgnore, vsixManifest } =
   await import(new URL("../../scripts/vsix-rules.mjs", import.meta.url));
 const { elements, firstElement, parseXml, textContent } = await import(new URL("../../dist/xml/xml-parser.js", import.meta.url));
 
@@ -54,6 +54,32 @@ test("a file nobody has thought of yet is excluded rather than included", () => 
   // The allowlist's whole purpose, stated as a test: an unknown name is out, wherever it sits.
   for (const name of ["anything", "a/b/c.txt", "credentials", "out-of-band.md", "media.txt"]) {
     assert.equal(packaged(name), false, name);
+  }
+});
+
+test("the allowlist holds inside the build directories, which git does not track", () => {
+  // The case that matters most and is easiest to get wrong. `out` and `media` are not in git, so
+  // nothing in them is reviewed; re-including them wholesale (`!out/**`) would package a backup,
+  // a note or a key left there by a tool or by hand. Each of these was packaged before this was
+  // tested.
+  for (const name of [
+    "out/secret-notes.txt", "out/.env", "out/extension.js.bak", "out/scratch/anything",
+    "media/webview/main.js.bak", "media/vendor/token.pem", "media/vendor/dist/notes.md",
+    "media/vendor/.env.local", "media/anything.txt",
+  ]) {
+    assert.equal(packaged(name), false, `${name} would be packaged`);
+  }
+  // And what the build genuinely produces is still packaged.
+  for (const name of ["out/extension.js", "media/webview/main.js", "media/vendor/dist/parsers/pdf/pdf.js"]) {
+    assert.equal(packaged(name), true, `${name} is excluded, and the extension needs it`);
+  }
+});
+
+test("a package that could never render anything is refused, not reported as a success", () => {
+  // Every one of these is a file whose absence leaves an extension that installs, opens a tab and
+  // shows nothing at all — a failure that a cheerful "packed 88 entries" does not reveal.
+  for (const name of ["media/webview/main.js", "media/vendor/dist/index.js", "media/vendor/styles.css", "out/protocol.js"]) {
+    assert.ok(REQUIRED_FILES.includes(name), `${name} is not required, so a package without it would be built and reported as fine`);
   }
 });
 

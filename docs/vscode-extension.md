@@ -19,8 +19,9 @@ wrongly here, it renders wrongly in the library and is fixed there.
 
 The webview is treated as a boundary rather than as part of the extension:
 
-- a strict Content Security Policy with a per-load nonce, no `'unsafe-inline'` for scripts or
-  styles, no `'unsafe-eval'`, `default-src 'none'` and `connect-src 'none'`;
+- a strict Content Security Policy with a per-load nonce from `crypto.getRandomValues`, no
+  `'unsafe-inline'` for scripts or styles, no `'unsafe-eval'`, `default-src 'none'` and
+  `connect-src 'none'`;
 - local resources only from the extension's own `media` directory;
 - no access to the extension host's API beyond posting messages;
 - every message it posts back is checked against an exact shape before it is believed.
@@ -62,7 +63,7 @@ Press <kbd>F5</kbd> in the repository to open an Extension Development Host with
 npm run test:extension
 ```
 
-This builds and then runs `vscode-extension/tests/*.test.mjs` — 30 tests, none of which needs an
+This builds and then runs `vscode-extension/tests/*.test.mjs` — 34 tests, none of which needs an
 editor:
 
 - **the webview boundary** (`extension.test.mjs`): only the three messages the extension sends
@@ -108,6 +109,13 @@ the same bytes and a published package can be checked against a rebuild.
 `.gitignore` semantics so `vsce` would package the same files. It is written as an **allowlist** —
 `**`, then the few things a published extension needs added back — so a new file in that directory
 is excluded by default rather than shipped because nobody remembered to exclude it.
+
+The re-inclusions name file kinds (`!out/*.js`, `!media/vendor/dist/**/*.js`) rather than whole
+trees. That distinction is the point rather than a detail: `out/` and `media/` are build output and
+are not tracked by git, so nothing in them is ever reviewed, and re-including them wholesale as
+`!out/**` would package a backup file, a scratch note or a stray key left there by a tool or by
+hand. The security review in phase D found exactly that, and confirmed that an `out/.env` and a
+`media/vendor/token.pem` were being packaged.
 
 Sources, tests, type declarations, tsconfigs, source maps and `node_modules` are not packaged, and
 neither are `docs/security` or `docs/research`, which are confidential. `packaging.test.mjs`
@@ -158,3 +166,10 @@ These were measured in a VS Code webview, not assumed:
 - **Workers may be unavailable.** A webview's resources come from an origin of the editor's
   choosing, and whether a module worker may be created from it is the environment's answer to give.
   The webview probes for one and falls back to main-thread parsing.
+
+  Note that the policy does permit one: in Chromium, which is what the editor runs on, a worker
+  load falls back `worker-src → script-src`, and `script-src` names `cspSource`. That inclusion is
+  load-bearing and is not a loosening to be tidied away — a nonce covers a `<script>` element but
+  never reaches a module loaded by `import()` or the script a `Worker` is built from, since both
+  are matched by URL. Removing `cspSource` from `script-src` would leave the page's own scripts
+  running and silently break both the library and the worker.

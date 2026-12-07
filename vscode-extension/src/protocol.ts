@@ -46,12 +46,35 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character] ?? character));
 }
 
-/** A fresh nonce per load, so the page's own scripts and styles are the only ones that may run. */
-export function makeNonce(random: () => number = Math.random): string {
+/**
+ * A fresh nonce per load, so the page's own scripts and styles are the only ones that may run.
+ *
+ * Drawn from the platform's cryptographic generator, not `Math.random`. A nonce is only worth
+ * having if it cannot be predicted: `Math.random` is seeded state that an attacker who can observe
+ * one output can continue, and a policy whose nonce can be guessed is a policy that can be
+ * satisfied by injected markup. The cost of the right source here is nothing.
+ */
+export function makeNonce(random: (size: number) => Uint8Array = randomBytes): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  // 62 is not a divisor of 256, so taking a byte modulo it would favour the first 8 letters
+  // slightly. Six bits index 64 slots, of which the two past the alphabet are redrawn instead.
   let out = "";
-  for (let index = 0; index < 32; index++) out += alphabet[Math.floor(random() * alphabet.length)];
+  while (out.length < 32) {
+    for (const byte of random(32)) {
+      const index = byte & 0x3f;
+      if (index < alphabet.length) out += alphabet[index];
+      if (out.length === 32) break;
+    }
+  }
   return out;
+}
+
+function randomBytes(size: number): Uint8Array {
+  const bytes = new Uint8Array(size);
+  // `crypto` is a global in the extension host's Node and in a browser alike, so neither a
+  // `require` nor an import of `node:crypto` is needed to reach it.
+  crypto.getRandomValues(bytes);
+  return bytes;
 }
 
 export interface PageParts {
@@ -66,6 +89,12 @@ export interface PageParts {
 
 /**
  * The policy the webview runs under. Everything it may load is named; nothing else is.
+ *
+ * `script-src` names `cspSource` as well as the nonce, and both are load-bearing. A nonce covers
+ * the page's own `<script>` elements, but it does not reach a module loaded by `import()` or the
+ * script a `Worker` is constructed from: those are matched by URL, never by nonce. Removing
+ * `cspSource` from `script-src` would therefore leave the page's own scripts running and silently
+ * break both the library the webview imports and the parser worker it probes for.
  *
  * Neither `script-src` nor `style-src` allows `'unsafe-inline'`. The library adopts its stylesheet
  * with `adoptedStyleSheets` where the engine has constructable stylesheets, and takes the page's

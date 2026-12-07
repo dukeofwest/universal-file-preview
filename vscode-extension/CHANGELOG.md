@@ -17,10 +17,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   parsing or rendering logic is duplicated in the extension.
 - The extension host reads bytes and does nothing else. Every document is parsed and rendered in a
   sandboxed webview, so a malformed file cannot block the editor.
-- A strict Content Security Policy with a per-load nonce, no `unsafe-inline` for scripts or styles,
-  no `unsafe-eval`, and no network access from the preview.
+- A strict Content Security Policy with no `unsafe-inline` for scripts or styles, no `unsafe-eval`,
+  and no network access from the preview. The per-load nonce is drawn from
+  `crypto.getRandomValues`, not `Math.random`, because a nonce that can be predicted is a policy
+  that injected markup can satisfy.
 - Live reload: a file changed on disk while its preview is open is read again and shown; a file
-  that is deleted or moved says so instead of showing a stale document.
+  that is deleted or moved says so instead of showing a stale document. The watcher is anchored to
+  the folder and filtered by URI rather than naming the file in its glob, so a name containing
+  `[`, `]`, `{` or `}` still reloads; a delete is confirmed against the file system before it is
+  reported, so the write-and-rename that most applications save with is not mistaken for one; and
+  reads carry a generation mark, so several events in quick succession cannot let an older read of
+  a 64 MB file finish last and win.
 - A way out of a failed preview: any preview that cannot be shown explains why and offers to open
   the file in the text editor.
 - Support for restricted (untrusted) workspaces, since no code from the workspace is ever loaded.

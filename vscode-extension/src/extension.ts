@@ -46,6 +46,15 @@ export function deactivate(): void {
   // Nothing to tear down: every disposable is owned by the subscriptions list.
 }
 
+/**
+ * What one open panel knows about itself: whether it is still open, and which read of the file is
+ * the current one. Both exist so that work already in flight can tell that it no longer matters.
+ */
+interface Live {
+  value: boolean;
+  generation: number;
+}
+
 /** A read-only preview. The document holds no state of its own, so closing it releases nothing. */
 class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
   constructor(private readonly extensionUri: vscode.Uri) {}
@@ -70,7 +79,12 @@ class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
 
     // A closed tab stops everything: a watcher that outlived its panel would post to a webview
     // that is gone, and a read already in flight should end quietly rather than at an error.
-    const open = { value: true };
+    //
+    // `generation` is the other half of that. A file saved several times in quick succession, or
+    // written in pieces by the application that produced it, raises an event each time; without a
+    // mark of which read is the current one, several reads of up to 64 MB run at once and the one
+    // that happens to finish last wins, which need not be the one that read the newest bytes.
+    const open: Live = { value: true, generation: 0 };
 
     // The webview asks for the bytes when it is ready, rather than being sent them blind: a message
     // posted before its script runs is lost, and a preview that silently shows nothing is worse
@@ -86,23 +100,44 @@ class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
     // The file as it is on disk, not as it was when the tab opened: a document rebuilt by its
     // editor while the preview is open should show the new version, and one that has been deleted
     // or renamed should say so rather than keep displaying something that is no longer there.
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(parentOf(document.uri), nameFromPath(document.uri.path)));
-    watcher.onDidChange(() => void this.send(document.uri, panel, token, open));
-    watcher.onDidCreate(() => void this.send(document.uri, panel, token, open));
-    watcher.onDidDelete(() => {
-      if (!open.value) return;
-      void panel.webview.postMessage({
-        type: "error",
-        reason: "This file has been deleted or moved. Close this tab, or reopen the file from its new location.",
-      });
+    //
+    // The pattern watches the whole folder and the events are filtered by URI here, rather than
+    // naming the file in the pattern. The second argument to RelativePattern is a glob, and a file
+    // name is not one: `report[1].docx` as a glob is a character class that matches `report1.docx`
+    // and never the file itself, so naming it would silently switch live reload off for any name
+    // containing `[`, `]`, `{` or `}`.
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(parentOf(document.uri), "*"));
+    const isThisFile = (uri: vscode.Uri) => uri.toString() === document.uri.toString();
+    watcher.onDidChange(uri => { if (isThisFile(uri)) void this.send(document.uri, panel, token, open); });
+    watcher.onDidCreate(uri => { if (isThisFile(uri)) void this.send(document.uri, panel, token, open); });
+    watcher.onDidDelete(uri => {
+      if (!isThisFile(uri) || !open.value) return;
+      // Not reported straight away. The usual way an application saves a document is to write a
+      // new file and rename it over the old one, which is a delete and a create whose order is not
+      // guaranteed; announcing the delete at once would strand a preview of a file that is in fact
+      // still there. A moment later the question is settled by asking the file system, not the
+      // event: if the file exists, this was a save and it is read again.
+      setTimeout(() => {
+        if (!open.value) return;
+        void vscode.workspace.fs.stat(document.uri).then(
+          () => this.send(document.uri, panel, token, open),
+          () => panel.webview.postMessage({
+            type: "error",
+            reason: "This file has been deleted or moved. Close this tab, or reopen the file from its new location.",
+          }),
+        );
+      }, 50);
     });
 
     panel.onDidDispose(() => { open.value = false; listener.dispose(); watcher.dispose(); });
   }
 
   /** Reads the file and hands it over, or tells the webview why it cannot be shown. */
-  private async send(uri: vscode.Uri, panel: vscode.WebviewPanel, token: vscode.CancellationToken, open: { value: boolean }): Promise<void> {
-    const stopped = () => !open.value || token.isCancellationRequested;
+  private async send(uri: vscode.Uri, panel: vscode.WebviewPanel, token: vscode.CancellationToken, open: Live): Promise<void> {
+    // This read is now the current one, and any read already in flight is not. An older read stops
+    // at its next check rather than posting bytes that have since been superseded.
+    const mine = ++open.generation;
+    const stopped = () => !open.value || open.generation !== mine || token.isCancellationRequested;
     if (stopped()) return;
     try {
       const stat = await vscode.workspace.fs.stat(uri);
@@ -113,6 +148,13 @@ class PreviewProvider implements vscode.CustomReadonlyEditorProvider {
       }
       const read = await vscode.workspace.fs.readFile(uri);
       if (stopped()) return;
+      // Checked again against what was actually read. The size above came from a separate call, and
+      // a file being written while the preview opens is exactly the case the watcher exists for, so
+      // it can be larger by the time it is read than it was when it was measured.
+      if (read.byteLength > MAX_BYTES) {
+        await panel.webview.postMessage({ type: "error", reason: tooLarge(read.byteLength) });
+        return;
+      }
       // A plain Uint8Array, copied out of whatever the file system returned. On Node the result is
       // a Buffer, and a Buffer crossing the webview's message channel is serialised to
       // `{ type: "Buffer", data: [...] }` — a JSON array of numbers, which for a document of any

@@ -89,14 +89,14 @@
       "explorer/context": [
         {
           "command": "universalFilePreview.open",
-          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/",
+          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/i",
           "group": "navigation@30"
         }
       ],
       "commandPalette": [
         {
           "command": "universalFilePreview.open",
-          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/"
+          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/i"
         }
       ]
     }

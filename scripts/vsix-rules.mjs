@@ -13,8 +13,18 @@
 /** Fields a package cannot be built without, because the Marketplace requires every one of them. */
 export const REQUIRED_FIELDS = ["name", "version", "publisher", "displayName", "description", "engines", "icon", "license"];
 
-/** The names a package must contain whatever `.vscodeignore` says, since the format needs them. */
-export const REQUIRED_FILES = ["package.json", "README.md", "CHANGELOG.md", "out/extension.js"];
+/**
+ * The names a package must contain. Not only what the format needs: the webview's own script and
+ * the vendored library are here because without either of them the package still installs, still
+ * opens a tab, and can never render anything — a failure that a successful `packed 88 entries` is
+ * no help in noticing.
+ */
+export const REQUIRED_FILES = [
+  "package.json", "README.md", "CHANGELOG.md",
+  "out/extension.js", "out/protocol.js",
+  "media/webview/main.js", "media/webview/incoming.js",
+  "media/vendor/dist/index.js", "media/vendor/styles.css",
+];
 
 // --- .vscodeignore, with .gitignore semantics ----------------------------------------------------
 

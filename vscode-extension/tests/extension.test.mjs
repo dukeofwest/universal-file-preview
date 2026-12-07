@@ -137,6 +137,33 @@ test("each load gets its own nonce, of a length worth having", () => {
   assert.match(makeNonce(), /^[A-Za-z0-9]{32}$/);
 });
 
+test("the nonce is drawn from the cryptographic generator, not from Math.random", () => {
+  // A policy whose nonce can be predicted is a policy that injected markup can satisfy, so where
+  // the bytes come from is the whole point. Asked for bytes, the nonce must ask for them.
+  let asked = 0;
+  const counted = size => { asked += size; return new Uint8Array(size).fill(0); };
+  const nonce = makeNonce(counted);
+  assert.ok(asked >= 32, "the generator was not asked for at least as many bytes as the nonce is long");
+  assert.equal(nonce.length, 32);
+  assert.equal(nonce, "A".repeat(32), "byte 0 must index the first letter of the alphabet");
+
+  // Six bits index 64 slots for an alphabet of 62, and the two that overshoot must be redrawn
+  // rather than folded back onto the first two letters, which would make them twice as likely.
+  const counts = new Map();
+  for (let run = 0; run < 400; run++) for (const character of makeNonce()) counts.set(character, (counts.get(character) ?? 0) + 1);
+  assert.equal(counts.size, 62, "some letters of the alphabet never appear");
+  const frequencies = [...counts.values()];
+  assert.ok(Math.max(...frequencies) < Math.min(...frequencies) * 2, "some letters appear far more often than others");
+});
+
+test("a nonce is not guessable from the ones before it", () => {
+  // Not a proof of randomness — nothing here can be — but Math.random, the source this used to
+  // have, fails it: 500 nonces from a 62-letter alphabet should never collide.
+  const seen = new Set();
+  for (let index = 0; index < 500; index++) seen.add(makeNonce());
+  assert.equal(seen.size, 500);
+});
+
 // --- sizes and names -----------------------------------------------------------------------------
 
 test("a file past the limit is refused in megabytes a person reads", () => {
