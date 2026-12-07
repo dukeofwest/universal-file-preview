@@ -1,0 +1,160 @@
+# The Visual Studio Code extension
+
+The extension lives in [`vscode-extension/`](../vscode-extension) and is packaged and versioned
+separately from the npm library. It renders documents with the published library rather than code
+of its own; its own version (`0.1.0`) is unrelated to the library's.
+
+This document covers building, testing and packaging it. The page a user reads is
+[`vscode-extension/README.md`](../vscode-extension/README.md).
+
+## What it is, and what it is not
+
+The design is one decision applied everywhere: **the extension host opens files and nothing else.**
+It reads bytes through the workspace file system, checks their size, and hands them to a webview.
+The webview does every piece of document work, through the library, exactly as a web page would.
+
+Nothing that parses a document runs in the extension host, where a hostile file could block the
+editor. No parser, renderer or format rule is duplicated in the extension — if a format renders
+wrongly here, it renders wrongly in the library and is fixed there.
+
+The webview is treated as a boundary rather than as part of the extension:
+
+- a strict Content Security Policy with a per-load nonce, no `'unsafe-inline'` for scripts or
+  styles, no `'unsafe-eval'`, `default-src 'none'` and `connect-src 'none'`;
+- local resources only from the extension's own `media` directory;
+- no access to the extension host's API beyond posting messages;
+- every message it posts back is checked against an exact shape before it is believed.
+
+Those rules live in [`src/protocol.ts`](../vscode-extension/src/protocol.ts), away from the
+editor's API, so they can be tested without an editor.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/extension.ts` | The extension host: registering the editor, reading files, the watcher |
+| `src/protocol.ts` | The page's HTML and CSP, and what a message from the webview must look like |
+| `src/webview/main.ts` | The webview: the library, the registry, the worker probe |
+| `src/webview/incoming.ts` | What the webview accepts from the host, and how bytes are recovered |
+| `types/vscode.d.ts` | Hand-written ambient declarations for the editor API |
+| `tests/` | Node tests; never packaged |
+| `media/`, `out/` | Build output; not in git |
+
+## Building
+
+The extension vendors the library's build output, so the library is built first:
+
+```sh
+npm run build
+npm run build:extension
+```
+
+`scripts/build-extension.mjs` compiles the host to CommonJS and the webview to ES modules with two
+`tsc` passes, then copies `dist/` and `styles.css` into `vscode-extension/media/vendor` and writes
+a `VERSION` file recording which library build was vendored. The webview loads that copy, so the
+extension runs the same code the npm package ships.
+
+Press <kbd>F5</kbd> in the repository to open an Extension Development Host with it loaded.
+
+## Testing
+
+```sh
+npm run test:extension
+```
+
+This builds and then runs `vscode-extension/tests/*.test.mjs` — 30 tests, none of which needs an
+editor:
+
+- **the webview boundary** (`extension.test.mjs`): only the three messages the extension sends
+  itself are believed; a failure reason is bounded before it reaches the editor's own surface; a
+  document's bytes are recovered from every shape the message channel delivers them in and anything
+  that is not a run of bytes is refused rather than coerced; the policy allows what the preview
+  needs and nothing else; a file name cannot carry markup into the page; each load gets its own
+  nonce;
+- **the packaging rules** (`packaging.test.mjs`): what `.vscodeignore` lets into the package and
+  what it must never let out, the glob semantics those decisions rest on, and the two XML documents
+  a Marketplace reads — parsed with this project's own XML parser, so a document that is merely
+  plausible does not pass.
+
+What is deliberately **not** tested here is anything that needs a running editor — registering an
+editor, opening a panel. A test double of an editor would only prove that the double behaves as
+written, so those are exercised by hand in the Extension Development Host instead.
+
+> On Windows PowerShell, `npm run` may fail with `npm.ps1 cannot be loaded because running scripts
+> is disabled on this system`. That is the execution policy, not npm. Use `npm.cmd run ...`, or set
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` yourself.
+
+## Packaging
+
+```sh
+npm run package:extension
+```
+
+This builds, then `scripts/pack-vsix.mjs` writes
+`vscode-extension/dukeofwest.universal-file-preview-<version>.vsix`.
+
+A `.vsix` is an Open Packaging Conventions archive: a ZIP holding `[Content_Types].xml`, an
+`extension.vsixmanifest` describing the extension to the gallery, and the extension itself under
+`extension/`. Microsoft's `vsce` writes one, and `vsce` is a dependency this project does not take,
+so the archive is written here instead. Both XML documents are generated from
+`vscode-extension/package.json`, so the manifest and the metadata cannot drift apart.
+
+**The package is reproducible.** Every entry is dated to a fixed timestamp, so the same inputs give
+the same bytes and a published package can be checked against a rebuild.
+
+### What goes in
+
+[`vscode-extension/.vscodeignore`](../vscode-extension/.vscodeignore) decides, read with
+`.gitignore` semantics so `vsce` would package the same files. It is written as an **allowlist** —
+`**`, then the few things a published extension needs added back — so a new file in that directory
+is excluded by default rather than shipped because nobody remembered to exclude it.
+
+Sources, tests, type declarations, tsconfigs, source maps and `node_modules` are not packaged, and
+neither are `docs/security` or `docs/research`, which are confidential. `packaging.test.mjs`
+asserts each of those by name.
+
+The licence is the repository's single `LICENSE`, copied in at pack time as `extension/LICENSE.txt`
+rather than kept as a second copy that could drift.
+
+The icon is generated, not committed as an opaque blob: `npm run icon:extension` runs
+`scripts/make-extension-icon.mjs`, which encodes a 128×128 PNG by hand, since this project has no
+image library and will not gain one.
+
+### Installing the package locally
+
+```sh
+code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"
+```
+
+## Publishing
+
+Not done, and not automated. Publishing to the Marketplace is a separate, explicit step, and it
+needs:
+
+1. the publisher `dukeofwest` on the Marketplace, whose ID must match `"publisher"` in
+   `vscode-extension/package.json` exactly — a mismatch is rejected on upload;
+2. a Personal Access Token from Azure DevOps, scoped to **Marketplace → Manage**. That token is a
+   secret and must never be committed, placed in the repository, or pasted into a file the packager
+   can see;
+3. either an upload of the `.vsix` through the publisher page, or `vsce publish`, which would mean
+   taking `@vscode/vsce` as a development dependency — a decision requiring approval under this
+   project's zero-dependency rule.
+
+Do not describe the extension as published until it is actually available in the Marketplace.
+
+## Known environment findings
+
+These were measured in a VS Code webview, not assumed:
+
+- **`navigator.pdfViewerEnabled` is `true`, and the frame renders nothing.** Nothing throws, so
+  there is no failure to catch and fall back from — the panel is simply blank. The library's own
+  PDF reader is therefore the default, and `universalFilePreview.pdf.useBrowserViewer` exists for
+  an environment where the editor's viewer does work.
+- **Bytes crossing the message channel need an explicit plain `Uint8Array` copy.** On Node,
+  `workspace.fs.readFile` returns a `Buffer`, and a `Buffer` crossing that channel is serialised to
+  `{ type: "Buffer", data: [...] }` — a JSON array of numbers, which for a document of any size is
+  both unreadable at the other end and enormous. `asBytes` in `src/webview/incoming.ts` recovers
+  bytes from every shape anyway, and records which one arrived.
+- **Workers may be unavailable.** A webview's resources come from an origin of the editor's
+  choosing, and whether a module worker may be created from it is the environment's answer to give.
+  The webview probes for one and falls back to main-thread parsing.

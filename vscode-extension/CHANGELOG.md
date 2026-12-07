@@ -28,4 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   viewer. It is off because a VS Code webview reports that it has a PDF viewer and then renders an
   empty frame, with nothing thrown to fall back from.
 - A 64 MB limit, checked from the file's size before any bytes are read.
-- A `.vsix` package built without a packaging dependency, by `node scripts/pack-vsix.mjs`.
+- A `.vsix` package built without a packaging dependency, by `node scripts/pack-vsix.mjs`. It is
+  reproducible: every entry is dated to a fixed timestamp, so the same inputs give the same bytes
+  and a published package can be checked against a rebuild. What goes into it is decided by
+  `.vscodeignore`, written as an allowlist so that a file nobody thought about is excluded by
+  default rather than shipped.

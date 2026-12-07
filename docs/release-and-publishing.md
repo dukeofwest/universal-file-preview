@@ -75,6 +75,31 @@ gh workflow run publish.yml --ref main
 
 Do not paste npm tokens into chat, files, or command history. Authenticate through npm's supported login or trusted publishing flow.
 
+## The Visual Studio Code extension
+
+The extension in `vscode-extension/` is versioned and released separately from the npm package; its
+version (`0.1.0`) is unrelated to the library's. It vendors a built copy of the library, and which
+build is recorded in the package at `media/vendor/VERSION`.
+
+- Marketplace status: **not published**. A publisher account exists at
+  [marketplace.visualstudio.com/manage/publishers/dukeofwest](https://marketplace.visualstudio.com/manage/publishers/dukeofwest),
+  which reserves the identity and nothing more. Do not describe the extension as published until it
+  is actually available in the Marketplace.
+- Extension identifier: `dukeofwest.universal-file-preview`. The `"publisher"` field in
+  `vscode-extension/package.json` must match the Marketplace publisher ID exactly, or an upload is
+  rejected.
+- Packaging: `npm run package:extension`, which produces a reproducible `.vsix` — fixed entry
+  timestamps, so a published package can be checked against a rebuild. No packaging dependency is
+  used; see [the extension document](./vscode-extension.md).
+- Package contents are decided by `vscode-extension/.vscodeignore`, written as an allowlist, and
+  asserted by name in `vscode-extension/tests/packaging.test.mjs`: no sources, tests, type
+  declarations, source maps, `node_modules`, `docs/security` or `docs/research`.
+- Publishing needs a Personal Access Token from Azure DevOps scoped to **Marketplace → Manage**.
+  That token is a secret: it is never committed, never placed in the repository, and never pasted
+  anywhere the packager can read it. Publishing with `vsce` would mean taking `@vscode/vsce` as a
+  development dependency, which requires approval under the zero-dependency rule; uploading the
+  `.vsix` through the publisher page does not.
+
 ## Versioning and release notes
 
 Use semantic versioning: patch for compatible fixes, minor for compatible features, and major for public API breaks. Add a dated changelog entry describing user-visible changes and known limits. Tag only a validated, committed release. Do not claim a push, tag, or npm publication until the relevant service confirms it.
