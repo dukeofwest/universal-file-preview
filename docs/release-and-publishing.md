@@ -81,8 +81,11 @@ The extension in `vscode-extension/` is versioned and released separately from t
 version (`0.1.0`) is unrelated to the library's. It vendors a built copy of the library, and which
 build is recorded in the package at `media/vendor/VERSION`.
 
-Release 0.1.0 has been prepared and reviewed but **not authorized or published**. What was verified,
-what was not, and the proposed versioning are recorded in
+Release 0.1.0 has been prepared, reviewed and versioned, but is **not authorized or published**.
+The versioning plan was approved on 2026-12-07 — the library stays at 0.6.0 and the extension is
+released at 0.1.0 as it stands, so no version number moved — and the extension changelog is dated
+accordingly. Approving a version is not approving a publication. What was verified, what was not,
+and the versioning decision are recorded in
 [the 0.1.0 release report](./release-report-vscode-0.1.0.md), along with the test, security and
 dependency reports and the end-to-end checks that still need a person at a screen. That report also
 records the determination that **the npm library needs no new version** for this release: `src/`,

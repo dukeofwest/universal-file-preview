@@ -33,7 +33,7 @@ This builds the extension and runs `vscode-extension/tests/*.test.mjs` — 34 te
 
 Anything that needs a running editor — registering an editor, opening a panel — is exercised by hand in the Extension Development Host instead, because a test double of an editor would only prove that the double behaves as written. See [the extension document](./vscode-extension.md).
 
-The results of every suite as run for the extension's proposed 0.1.0 release, including the one timing-sensitive security test that fails on a slow machine and passes in CI, are recorded in [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
+The results of every suite as run for the extension's 0.1.0 release candidate, including the one timing-sensitive security test that fails on a slow machine and passes in CI, are recorded in [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
 
 ## Browser regression (manual)
 

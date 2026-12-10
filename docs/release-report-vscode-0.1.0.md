@@ -2,13 +2,13 @@
 
 A point-in-time record of what was verified before the extension's first release was proposed, and
 of what was not. It covers the three reports the release process asks for — tests, security and
-dependencies — and the package contents, the versioning proposal and the known limitations.
+dependencies — and the package contents, the versioning decision and the known limitations.
 
-**Nothing in this document authorizes a release.** The extension is not published, and the
-versioning proposal below is a proposal.
+**Nothing in this document authorizes a release.** The versioning plan below has been approved, but
+the extension is not published and approving a version is not approving a publication.
 
 - Date of measurement: 2026-12-07
-- Extension: `dukeofwest.universal-file-preview` 0.1.0 (proposed; currently unreleased)
+- Extension: `dukeofwest.universal-file-preview` 0.1.0 (versioned and dated; **not published**)
 - Library vendored into the package: `@dukeofwest/universal-file-preview@0.6.0`, recorded in the
   package at `media/vendor/VERSION`
 - Branch: `vscode/phase-c` at `94272ea`
@@ -29,10 +29,10 @@ work, by construction rather than by assertion.
 
 ## Versioning plan
 
-Proposed, and **awaiting approval** — the roadmap forbids incrementing either version without
-presenting a plan first.
+**Approved on 2026-12-07.** The roadmap forbids incrementing either version without presenting a
+plan first; this is the plan that was presented and accepted.
 
-| Package | Current | Proposed | Why |
+| Package | Current | Decided | Why |
 |---|---|---|---|
 | `@dukeofwest/universal-file-preview` (npm) | 0.6.0 | **no change** | No library code changed since the published 0.6.0. There is nothing for a consumer to upgrade to. |
 | `dukeofwest.universal-file-preview` (extension) | 0.1.0 | **0.1.0, released as-is** | First release. The version in `package.json` has never been published, so it does not need incrementing — it needs releasing. |
@@ -44,9 +44,12 @@ On the choice of 0.1.0 rather than 1.0.0: the formats are implemented subsets ra
 fidelity, PDF is read rather than drawn, and no release has yet had users. A `0.x` version states
 that honestly. The Marketplace does not treat `0.x` differently from `1.x`.
 
-If this is approved, the release changes are: date the extension changelog's `[Unreleased]` heading
-as `0.1.0 - <date>`, and record the Marketplace status once the gallery confirms it. No version
-number changes.
+Acting on the decision changed one line: the extension changelog's `[Unreleased]` heading is now
+`0.1.0 - 2026-12-07`. No version number moved, in either package. What remains is to record the
+Marketplace status once the gallery confirms it — and the gallery has nothing to confirm yet.
+
+**Approving the versioning plan is not approving the release.** The extension is still unpublished
+and no step toward publishing has been taken.
 
 ## Test report
 
@@ -201,8 +204,8 @@ does not, and is the recommended route.
 
 ### The extension package
 
-`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 321,360 bytes, SHA-256
-`2e70ad66497296b7599a4f537eb8cefc0f6ae45b534b954e5797d1488275bed9`.
+`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 321,368 bytes, SHA-256
+`a7a6df809c3f2c78ad57b4ff5bf33858612337ddea5151f0a780b41f91d44986`.
 
 **Byte-reproducible**: every entry is dated to a fixed timestamp, and a full clean rebuild produced
 an identical hash. A published package can therefore be checked against a rebuild.

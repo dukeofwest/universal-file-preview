@@ -137,7 +137,7 @@ code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1
 ## Publishing
 
 Not done, and not automated. What was verified before 0.1.0 was proposed for release — the test,
-security and dependency reports, the package contents, the versioning proposal, and the end-to-end
+security and dependency reports, the package contents, the versioning decision, and the end-to-end
 checks that still need a person at a screen — is recorded in
 [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
 
