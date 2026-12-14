@@ -1,0 +1,29 @@
+# What goes into the .vsix, written as an allowlist: everything is excluded, and the few things a
+# published extension actually needs are added back. Deciding it this way round means a new file in
+# this directory — a note, a key, an audit report, a scratch script — is left out by default rather
+# than shipped because nobody remembered to exclude it.
+#
+# Last match wins, as in .gitignore. Read by `node scripts/pack-vsix.mjs`, and in the same way by
+# Microsoft's `vsce` should it ever be used instead.
+
+**
+
+!package.json
+!README.md
+!CHANGELOG.md
+!icon.png
+
+# The compiled extension host, and the webview plus the vendored library it loads. Named by the
+# exact shape of what the build produces, not as `out/**` and `media/**`: those two directories are
+# not tracked by git, so a stray file in one of them — a backup, a note, a key, output from an
+# older build — is invisible to review and would be packaged. The allowlist has to hold there most
+# of all, which means re-including file kinds rather than whole trees. This is also why no `*.map`
+# exclusion is needed below: a map is not a kind that is ever added back.
+!out/*.js
+!media/webview/*.js
+!media/vendor/styles.css
+!media/vendor/VERSION
+!media/vendor/dist/**/*.js
+
+# LICENSE.txt is not kept here: the packer copies the repository's single LICENSE into the package,
+# so there is one copy of it to keep correct rather than two.

@@ -112,6 +112,10 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:security": "npm run build && node --test --test-concurrency=1 tests/*.security.mjs",
     "test:performance": "npm run build && node --test --test-concurrency=1 tests/*.performance.mjs",
+    "build:extension": "node scripts/build-extension.mjs",
+    "icon:extension": "node scripts/make-extension-icon.mjs",
+    "package:extension": "node scripts/build-extension.mjs && node scripts/pack-vsix.mjs",
+    "test:extension": "node scripts/build-extension.mjs && node --test vscode-extension/tests/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

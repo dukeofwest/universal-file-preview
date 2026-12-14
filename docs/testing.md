@@ -23,6 +23,18 @@ npm run typecheck
 
 All OpenDocument fixtures are synthetic and LibreOffice-shaped; no files from real producers are included yet.
 
+## The Visual Studio Code extension
+
+```sh
+npm run test:extension
+```
+
+This builds the extension and runs `vscode-extension/tests/*.test.mjs` — 38 tests that need no editor, covering the webview boundary (which messages are believed, how a document's bytes are recovered from every shape the editor's message channel delivers them in, what the Content Security Policy allows, and that a file name cannot carry markup into the page) and the packaging rules (what `.vscodeignore` lets into the `.vsix` and what it must never let out, which files the extension takes over and which it only offers to open, and the two XML documents a Marketplace reads, parsed with this project's own XML parser).
+
+Anything that needs a running editor — registering an editor, opening a panel — is exercised by hand in the Extension Development Host instead, because a test double of an editor would only prove that the double behaves as written. See [the extension document](./vscode-extension.md).
+
+The results of every suite as run for the extension's 0.1.0 release candidate, including the one timing-sensitive security test that fails on a slow machine and passes in CI, are recorded in [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
+
 ## Browser regression (manual)
 
 `scripts/browser-regression.mjs` renders the demo samples and synthetic OOXML fixtures in a local headless Edge or Chrome (through the DevTools protocol, with no added dependencies). It compares the DOM, stylesheet, and screenshot of each case, in en-US and de-DE, against a baseline:

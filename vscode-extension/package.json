@@ -1,0 +1,115 @@
+{
+  "name": "universal-file-preview",
+  "displayName": "Universal File Preview",
+  "description": "Preview Word, Excel, PowerPoint, OpenDocument and PDF files inside VS Code, rendered by a zero-dependency library rather than an external service.",
+  "version": "0.1.0",
+  "publisher": "dukeofwest",
+  "license": "MIT",
+  "icon": "icon.png",
+  "pricing": "Free",
+  "galleryBanner": {
+    "color": "#1D1D1F",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "docx",
+    "xlsx",
+    "pptx",
+    "opendocument",
+    "pdf"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dukeofwest/universal-file-preview.git",
+    "directory": "vscode-extension"
+  },
+  "homepage": "https://github.com/dukeofwest/universal-file-preview#readme",
+  "bugs": {
+    "url": "https://github.com/dukeofwest/universal-file-preview/issues"
+  },
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true,
+      "description": "The preview reads a file's bytes and renders them in a sandboxed webview under a strict Content Security Policy. It never executes anything a document contains: a document's scripts, actions, embedded files and external references are reported but never run or fetched, and no code from the workspace is loaded by the extension."
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Universal File Preview",
+      "properties": {
+        "universalFilePreview.pdf.useBrowserViewer": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Inside this extension's preview, hand a PDF to the browser's own PDF viewer in a frame instead of reading it with this extension's library.\n\nThis is **not** VS Code's built-in PDF viewer. From 1.149 the editor has one of its own — a full renderer with search, an outline and zoom — and it opens PDFs by default; this extension's preview is the thing you reach through *Reopen Editor With…*. If you want a faithful page, use the editor's viewer and leave this setting alone.\n\nOff by default because a VS Code webview reports that it has a PDF viewer and then draws nothing: the panel is simply blank, with no error to catch. Turn this on only if your build does render a PDF in a webview frame — and if it does not, the panel will be empty."
+        }
+      }
+    },
+    "customEditors": [
+      {
+        "viewType": "universalFilePreview.preview",
+        "displayName": "Universal File Preview",
+        "priority": "default",
+        "selector": [
+          { "filenamePattern": "*.docx" },
+          { "filenamePattern": "*.xlsx" },
+          { "filenamePattern": "*.pptx" },
+          { "filenamePattern": "*.ods" },
+          { "filenamePattern": "*.ots" },
+          { "filenamePattern": "*.fods" },
+          { "filenamePattern": "*.odt" },
+          { "filenamePattern": "*.ott" },
+          { "filenamePattern": "*.fodt" },
+          { "filenamePattern": "*.odp" },
+          { "filenamePattern": "*.otp" },
+          { "filenamePattern": "*.fodp" }
+        ]
+      },
+      {
+        "viewType": "universalFilePreview.pdf",
+        "displayName": "Universal File Preview (PDF text)",
+        "priority": "option",
+        "selector": [
+          { "filenamePattern": "*.pdf" }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "universalFilePreview.open",
+        "title": "Open Preview",
+        "category": "Universal File Preview"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "universalFilePreview.open",
+          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/i",
+          "group": "navigation@30"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "universalFilePreview.open",
+          "when": "resourceExtname =~ /^\\.(docx|xlsx|pptx|ods|ots|fods|odt|ott|fodt|odp|otp|fodp|pdf)$/i"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node ../scripts/build-extension.mjs",
+    "package": "node ../scripts/pack-vsix.mjs"
+  }
+}

@@ -167,6 +167,21 @@ Then open <http://127.0.0.1:4173/> and choose an image, DOCX, XLSX, PPTX, ODS, F
 
 See [live demo and Pages setup](./docs/live-demo.md) for deployment status and the local framework site preview instructions.
 
+## In Visual Studio Code
+
+The same library also runs as a VS Code extension, in [`vscode-extension/`](./vscode-extension),
+which previews Word documents, spreadsheets, presentations and PDFs inside the editor. It
+duplicates no parsing or rendering logic: the extension host reads bytes and nothing else, and a
+sandboxed webview does the document work through this library.
+
+```sh
+npm run package:extension
+code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"
+```
+
+It is **not yet published to the Marketplace**. Building, testing, packaging and the environment
+findings behind it are in [the extension document](./docs/vscode-extension.md).
+
 ## Supported formats
 
 | Format | Current implementation |
@@ -244,6 +259,7 @@ MIT. See [LICENSE](./LICENSE).
 - [API reference](./docs/api-reference.md)
 - [Supported formats](./docs/format-support.md)
 - [Architecture](./docs/architecture.md)
+- [The Visual Studio Code extension](./docs/vscode-extension.md)
 - [Security](./docs/security.md)
 - [Troubleshooting](./docs/troubleshooting.md)
 - [Development and testing](./docs/development.md)
