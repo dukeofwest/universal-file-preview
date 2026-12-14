@@ -45,7 +45,7 @@ fidelity, PDF is read rather than drawn, and no release has yet had users. A `0.
 that honestly. The Marketplace does not treat `0.x` differently from `1.x`.
 
 Acting on the decision changed one line: the extension changelog's `[Unreleased]` heading is now
-`0.1.0 - 2026-12-10`. No version number moved, in either package. What remains is to record the
+`0.1.0 - 2026-12-15`, the day of the upload. No version number moved, in either package. What remains is to record the
 Marketplace status once the gallery confirms it — and the gallery has nothing to confirm yet.
 
 **Approving the versioning plan is not approving the release.** The extension is still unpublished
@@ -258,7 +258,7 @@ does not, and is the recommended route.
 ### The extension package
 
 `vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 323,641 bytes, SHA-256
-`76716950117aec1e228a9f324c45bc5579221fa7f7d093246729f34b54f43991`.
+`4dbd7bbe528975fe05fc31966b124add77c78bada42a276206d505654128d854`.
 
 **Byte-reproducible**: every entry is dated to a fixed timestamp, and a full clean rebuild produced
 an identical hash. A published package can therefore be checked against a rebuild.
