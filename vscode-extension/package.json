@@ -52,7 +52,7 @@
         "universalFilePreview.pdf.useBrowserViewer": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Hand a PDF to the editor's own PDF viewer instead of reading it with this extension's library.\n\nOff by default because VS Code's webview reports that it has a PDF viewer and then draws nothing: the panel is simply blank, with no error to catch. Turn this on only if your build of VS Code does render a PDF in a webview frame — and if it does not, the panel will be empty."
+          "markdownDescription": "Inside this extension's preview, hand a PDF to the browser's own PDF viewer in a frame instead of reading it with this extension's library.\n\nThis is **not** VS Code's built-in PDF viewer. From 1.149 the editor has one of its own — a full renderer with search, an outline and zoom — and it opens PDFs by default; this extension's preview is the thing you reach through *Reopen Editor With…*. If you want a faithful page, use the editor's viewer and leave this setting alone.\n\nOff by default because a VS Code webview reports that it has a PDF viewer and then draws nothing: the panel is simply blank, with no error to catch. Turn this on only if your build does render a PDF in a webview frame — and if it does not, the panel will be empty."
         }
       }
     },

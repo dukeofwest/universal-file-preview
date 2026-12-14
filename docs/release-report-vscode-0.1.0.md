@@ -11,8 +11,8 @@ the extension is not published and approving a version is not approving a public
 - Extension: `dukeofwest.universal-file-preview` 0.1.0 (versioned and dated; **not published**)
 - Library vendored into the package: `@dukeofwest/universal-file-preview@0.6.0`, recorded in the
   package at `media/vendor/VERSION`
-- Branch: `vscode/phase-c` at `94272ea`
-- Measured on: Windows 11, Node 22.23.4, npm 10.9.9, TypeScript 5.9.3, VS Code 1.149.0
+- Branch: `vscode/phase-c` at `8fd689f`
+- Measured on: Windows 11, Node 22.23.4, npm 10.9.9, TypeScript 5.9.3, VS Code 1.149.0 (the PDF finding re-confirmed on 1.150.0)
 
 ## Scope: what is being released, and what is not
 
@@ -56,7 +56,8 @@ and no step toward publishing has been taken.
 Found after the rest of this report was written, while answering a question about why the
 extension does not handle JPEG and GIF. It was the most serious thing this release had left.
 
-**VS Code 1.149 — days old, and the version this was verified on — ships a built-in PDF viewer.**
+**VS Code 1.149 — days old when this was found — ships a built-in PDF viewer, and so does 1.150,
+on which an independent review re-confirmed it.**
 `vscode.pdfPreview`, publisher `vscode`, bundling PDF.js: text search across a document, outline
 navigation, go-to-page, zoom, selectable text, links and Save As. This extension was contributing
 `.pdf` at `priority: "default"`, so installing it stood to replace that viewer with this one — a
@@ -88,7 +89,9 @@ claim here. The change makes the question moot either way.
 
 ## Test report
 
-Every suite was run on the branch at `94272ea`, in the environment named above.
+Every suite was run in the environment named above: the library's and the type check at `94272ea`,
+and all of them again at `8fd689f`, where the four tests covering which files the extension claims
+were added. The extension row is that later run — the earlier one had 34 tests, not 38.
 
 | Suite | Command | Result |
 |---|---|---|
@@ -239,8 +242,8 @@ does not, and is the recommended route.
 
 ### The extension package
 
-`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 323,276 bytes, SHA-256
-`53f2ca1897e14a8f59dde8093e4d14acd08dcd2d4050df4cc556ffa5ea851cae`.
+`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 323,641 bytes, SHA-256
+`76716950117aec1e228a9f324c45bc5579221fa7f7d093246729f34b54f43991`.
 
 **Byte-reproducible**: every entry is dated to a fixed timestamp, and a full clean rebuild produced
 an identical hash. A published package can therefore be checked against a rebuild.
@@ -316,10 +319,10 @@ this review established:
   preview is reached through *Reopen Editor With…* or the Open Preview command. On a VS Code older
   than 1.149, which has no PDF viewer, that means a PDF takes one extra menu step rather than
   opening in a preview automatically.
-- **Images are not claimed at all.** The library reads GIF, PNG, JPEG, WebP and SVG, and the
-  webview's registry would render them, but the editor displays images natively and better. A
-  decision, not a missing feature — and one no reader could previously infer, since the format
-  table simply does not mention images.
+- **Images are not claimed at all.** The library reads GIF, PNG, JPEG, WebP and SVG — they are the
+  first two rows of [format-support.md](./format-support.md) — and the webview's registry would
+  render them, but the editor displays images natively and better. A decision, not a missing
+  feature, and one the extension's own README had never stated either way.
 - `.doc`, `.xls` and `.ppt` are detected but cannot be previewed.
 - Spreadsheet formulas are not recalculated; saved results are shown.
 - Charts are reported, not rendered, in every format.

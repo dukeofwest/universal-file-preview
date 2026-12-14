@@ -128,7 +128,9 @@ export interface PageParts {
  * with `adoptedStyleSheets` where the engine has constructable stylesheets, and takes the page's
  * nonce for the `<style>` element it falls back to otherwise, so a strict policy costs nothing
  * here. `blob:` appears in `img-src` because a document's own pictures are shown from blob URLs,
- * and in `frame-src` because the editor's own PDF viewer, when it is used at all, is given one.
+ * and in `frame-src` because the browser's PDF viewer, when `useBrowserViewer` turns it on, is
+ * given one inside this page. That is not the editor's own PDF viewer, which renders outside any
+ * webview and needs nothing from this policy.
  */
 export function contentSecurityPolicy(cspSource: string, nonce: string): string {
   return [

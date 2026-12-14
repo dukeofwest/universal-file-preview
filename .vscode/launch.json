@@ -14,8 +14,8 @@
     },
     {
       // The same, with the generated sample documents already open as the window's folder, so
-      // there is something to preview without going looking for a file. The samples are built by
-      // `npm run build:pages`, or by the script the extension document names.
+      // there is something to preview without going looking for a file. The samples are written by
+      // `npm run build:pages`; if `site/samples` is absent the window simply opens empty.
       "name": "Run the extension on the samples",
       "type": "extensionHost",
       "request": "launch",

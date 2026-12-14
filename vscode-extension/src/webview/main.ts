@@ -100,13 +100,17 @@ async function preview(name: string, bytes: Uint8Array, useBrowserViewer: boolea
 }
 
 /**
- * Whether to hand a PDF to the editor's own viewer.
+ * Whether to hand a PDF to the **browser's** PDF viewer, in a frame inside this webview.
+ *
+ * Not the editor's own viewer, which is a different thing entirely: from 1.149 VS Code ships
+ * `vscode.pdfPreview`, which renders outside any webview and opens PDFs by default. This setting
+ * only chooses between the two renderers available *within* this preview.
  *
  * Off unless the reader asks for it, and this is the one place where measurement beat expectation:
  * a VS Code webview reports `navigator.pdfViewerEnabled === true` and then draws an empty frame.
  * Nothing throws, so there is no failure to catch and fall back from — the panel is simply blank.
  * Reading the document here always produces something, so that is what happens by default, and the
- * setting exists for an environment where the editor's own viewer does work.
+ * setting exists for an environment where a webview frame does render a PDF.
  */
 const embedWanted = (useBrowserViewer: boolean): boolean => useBrowserViewer && navigator.pdfViewerEnabled !== false;
 
