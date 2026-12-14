@@ -113,17 +113,32 @@ test("the policy allows what the preview needs and nothing else", () => {
 
 test("the page carries the nonce on every script it runs, and names the library for the module", () => {
   const html = buildPage(parts);
-  const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map(match => match[0]);
+  // Case-insensitive on purpose. `buildPage` writes lowercase tags from a template of its own, so
+  // this cannot miss one today; matching case-insensitively means it would still collect every
+  // script if that template ever changed, rather than quietly collecting none.
+  const scripts = [...html.matchAll(/<script\b[^>]*>/gi)].map(match => match[0]);
   assert.ok(scripts.length >= 2);
   for (const tag of scripts) assert.match(tag, /nonce="TESTNONCE"/, tag);
   assert.match(html, /data-library="https:\/\/example\.invalid\/index\.js"/);
   assert.match(html, /data-style-nonce="TESTNONCE"/);
 });
 
-test("a file name cannot carry markup into the page", () => {
+test("a file name cannot carry markup into the page, in either case", () => {
+  // Both cases, because HTML tag names are not case-sensitive: a reader who escapes by pattern
+  // rather than by entity routinely catches one and misses the other.
+  for (const payload of [`"><IMG SRC=x ONERROR=alert(1)>'`, `"><ImG sRc=x OnErRoR=alert(1)>'`]) {
+    const page = buildPage({ ...parts, title: payload });
+    assert.equal(/<img/i.test(page), false, `an element was built from ${payload}`);
+    assert.equal(/<[a-z]+\s[^>]*onerror/i.test(page), false, `a handler survived from ${payload}`);
+    assert.ok(page.includes("&lt;") && page.includes("&gt;"), "the delimiters were escaped as entities");
+  }
+
   const hostile = `"><img src=x onerror=alert(1)>'`;
   const html = buildPage({ ...parts, title: hostile });
-  assert.equal(html.includes("<img"), false, "no element was built from the name");
+  // Case-insensitive, because a check for `<img` alone would pass a name carrying `<IMG`, and HTML
+  // tag names are not case-sensitive. The escaping this tests is entity-based rather than
+  // pattern-based, so it never depended on case — but an assertion that does is worth nothing.
+  assert.equal(/<img/i.test(html), false, "no element was built from the name");
   // The words survive as text, which is correct and harmless: what must not survive is the markup
   // around them, so the whole hostile string appears with every delimiter escaped.
   assert.match(html, /&quot;&gt;&lt;img src=x onerror=alert\(1\)&gt;&#39;/);
