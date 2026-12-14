@@ -82,10 +82,25 @@ contributions at all: the priority of every format by name, that each contribute
 code registers, and that the Open Preview command picks the editor whose selector matches the file.
 The priority assertion was mutation-checked — reverted to `"default"`, it fails.
 
-**Which editor would actually have won is still unmeasured.** Two custom editors both claiming
-`*.pdf`, and the built-in declares priority in a per-editor-kind form rather than as a plain
-string. Determining the outcome needs a PDF opened on screen, so it is a check below and not a
-claim here. The change makes the question moot either way.
+**Verified on 2026-12-14, both halves.**
+
+The default was established from the extension host log, which records what activated and why.
+Opening a PDF produced:
+
+```
+23:30:02  vscode.pdf-preview                 onCustomEditor:vscode.pdfPreview
+23:30:58  dukeofwest.universal-file-preview  onCustomEditor:universalFilePreview.preview
+```
+
+The first line is the PDF: the editor's own viewer took it and this extension was never activated
+for that file. The second is a `.docx` opened as a positive control, which did activate this
+extension through the document view type — so the silence on the PDF was a correct refusal rather
+than an extension that was absent, broken or unregistered.
+
+The second half — that *Reopen Editor With… → Universal File Preview (PDF text)* reaches this
+extension's PDF editor, and that it renders — was confirmed on screen by the maintainer. It could
+not be established from the log: an extension activates once per window, and this one was already
+running, so opening a PDF with its view type afterwards logs nothing.
 
 ## Test report
 
@@ -338,9 +353,10 @@ has been done on the release candidate:
 1. **Open one real document of each family from the installed package** — `.docx`, `.xlsx`,
    `.pptx` and an OpenDocument file — and confirm each renders and that the notice above it is
    accurate.
-2. **Open a `.pdf` and confirm the editor's own viewer opens it**, not this one, and that
-   *Reopen Editor With… → Universal File Preview (PDF text)* then reaches this one. This is the
-   check for the 2026-12-10 finding above, and the only way to settle which editor wins.
+2. ~~**Open a `.pdf` and confirm the editor's own viewer opens it**, not this one, and that
+   *Reopen Editor With… → Universal File Preview (PDF text)* then reaches this one.~~ **Done,
+   2026-12-14** — the default from the activation log, the menu path and its rendering on screen.
+   See the compatibility finding above.
 3. **Confirm the editor stays responsive** while a large document parses.
 4. **Check live reload**: save a change from another application and confirm the preview updates;
    delete the file and confirm the preview says so rather than showing something stale.
