@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 // The rules a .vsix is built on. Two of them are worth testing more than anything else in the
 // packaging code: what `.vscodeignore` lets into the package, because a mistake there publishes
@@ -18,6 +19,10 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const { REQUIRED_FIELDS, REQUIRED_FILES, contentTypes, escapeXml, globToRegExp, ignored, parseIgnore, vsixManifest } =
   await import(new URL("../../scripts/vsix-rules.mjs", import.meta.url));
 const { elements, firstElement, parseXml, textContent } = await import(new URL("../../dist/xml/xml-parser.js", import.meta.url));
+// The view types and the rule that chooses between them live in protocol.ts, which imports no
+// editor API, so they can be checked here rather than only described in a comment. The host is
+// compiled to CommonJS, so it is required rather than imported.
+const { PDF_VIEW_TYPE, VIEW_TYPE, viewTypeFor } = createRequire(import.meta.url)("../out/protocol.js");
 
 const manifest = JSON.parse(await readFile(join(root, "vscode-extension", "package.json"), "utf8"));
 const rules = parseIgnore(await readFile(join(root, "vscode-extension", ".vscodeignore"), "utf8"));
@@ -123,6 +128,56 @@ test("comments and blank lines are not patterns", () => {
   const parsed = parseIgnore("# a comment\n\n   \n!kept\n");
   assert.equal(parsed.length, 1);
   assert.equal(parsed[0].pattern, "kept");
+});
+
+// --- which files this extension takes over, and which it only offers to open -------------------
+
+test("PDF is offered rather than taken over, because the editor has a better PDF viewer", () => {
+  // VS Code 1.149 ships vscode.pdfPreview, a PDF.js viewer with search, an outline and zoom. This
+  // extension reads a PDF rather than drawing it, so claiming .pdf at "default" would replace a
+  // better viewer with a worse one for every PDF a reader opens. Priority belongs to a
+  // customEditors entry rather than to a selector, which is why PDF has an entry of its own.
+  const editors = manifest.contributes.customEditors;
+  const forPdf = editors.filter(editor => editor.selector.some(one => one.filenamePattern === "*.pdf"));
+  assert.equal(forPdf.length, 1, "exactly one editor claims .pdf");
+  assert.equal(forPdf[0].priority, "option", "this extension must not become the default PDF viewer");
+  assert.equal(forPdf[0].selector.length, 1, "the PDF editor claims .pdf and nothing else");
+});
+
+test("a document format is taken over, because the editor shows it as bytes otherwise", () => {
+  const editors = manifest.contributes.customEditors;
+  for (const extension of ["docx", "xlsx", "pptx", "odt", "ott", "fodt", "ods", "ots", "fods", "odp", "otp", "fodp"]) {
+    const owning = editors.filter(editor => editor.selector.some(one => one.filenamePattern === `*.${extension}`));
+    assert.equal(owning.length, 1, `exactly one editor claims .${extension}`);
+    assert.equal(owning[0].priority, "default", `.${extension} has no viewer in the editor, so this one is the default`);
+  }
+});
+
+test("each editor the manifest contributes is one the extension actually registers", async () => {
+  // A view type in package.json with no provider behind it is an editor that opens to nothing, and
+  // a provider with no contribution is never reached. Neither fails any other test here. The
+  // registrations are counted in the source because `extension.ts` imports the editor's API and so
+  // cannot be loaded in plain Node; the view types themselves come from the compiled module.
+  const contributed = manifest.contributes.customEditors.map(editor => editor.viewType).sort();
+  assert.deepEqual(contributed, [PDF_VIEW_TYPE, VIEW_TYPE].sort(), "the manifest and the code name the same editors");
+
+  const source = await readFile(join(root, "vscode-extension", "src", "extension.ts"), "utf8");
+  const registrations = source.match(/registerCustomEditorProvider\(/g) ?? [];
+  assert.equal(registrations.length, contributed.length,
+    "the number of providers registered and the number of editors contributed disagree");
+  for (const viewType of ["VIEW_TYPE", "PDF_VIEW_TYPE"]) {
+    assert.ok(source.includes(`registerCustomEditorProvider(${viewType},`), `${viewType} is contributed but never registered`);
+  }
+});
+
+test("the Open Preview command names an editor whose selector matches the file", () => {
+  // The command has to name a view type. Naming the document editor for a PDF would fail, because
+  // its selector no longer matches .pdf and there would be no editor to open the file with.
+  assert.equal(viewTypeFor({ path: "/a/report.pdf" }), "universalFilePreview.pdf");
+  assert.equal(viewTypeFor({ path: "/a/REPORT.PDF" }), "universalFilePreview.pdf", "an extension is matched whatever its case");
+  for (const name of ["/a/report.docx", "/a/book.ods", "/a/deck.odp", "/a/notes.fodt"]) {
+    assert.equal(viewTypeFor({ path: name }), "universalFilePreview.preview", name);
+  }
 });
 
 // --- the manifest the Marketplace reads ------------------------------------------------------------

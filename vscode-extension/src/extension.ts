@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { MAX_BYTES, buildPage, makeNonce, nameFromPath, readWebviewMessage, tooLarge } from "./protocol.js";
+import { MAX_BYTES, PDF_VIEW_TYPE, VIEW_TYPE, buildPage, makeNonce, nameFromPath, readWebviewMessage, tooLarge, viewTypeFor } from "./protocol.js";
 
 /**
  * Universal File Preview for Visual Studio Code.
@@ -17,18 +17,19 @@ import { MAX_BYTES, buildPage, makeNonce, nameFromPath, readWebviewMessage, tooL
  * from the editor's API, so that they can be tested without one.
  */
 
-/** The custom editor's identifier, which must match the one in package.json. */
-const VIEW_TYPE = "universalFilePreview.preview";
-
 export function activate(context: vscode.ExtensionContext): void {
   const provider = new PreviewProvider(context.extensionUri);
+  const options = {
+    // Each tab keeps its own webview, and a hidden one is rebuilt rather than kept alive: a
+    // preview holds a whole decoded document, and several hidden tabs should not hold several.
+    webviewOptions: { retainContextWhenHidden: false },
+    supportsMultipleEditorsPerDocument: false,
+  };
   context.subscriptions.push(
-    vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, {
-      // Each tab keeps its own webview, and a hidden one is rebuilt rather than kept alive: a
-      // preview holds a whole decoded document, and several hidden tabs should not hold several.
-      webviewOptions: { retainContextWhenHidden: false },
-      supportsMultipleEditorsPerDocument: false,
-    }),
+    // One provider, two view types: the two editors differ only in the priority they are
+    // contributed at, so there is nothing for a second provider to do differently.
+    vscode.window.registerCustomEditorProvider(VIEW_TYPE, provider, options),
+    vscode.window.registerCustomEditorProvider(PDF_VIEW_TYPE, provider, options),
     vscode.commands.registerCommand("universalFilePreview.open", (...args: never[]) => {
       // From the Explorer's context menu the file comes as an argument; from the Command Palette
       // nothing does, and the file the reader means is the one they are looking at.
@@ -37,7 +38,7 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showErrorMessage("Universal File Preview: open a file first, or choose one in the Explorer.");
         return;
       }
-      void vscode.commands.executeCommand("vscode.openWith", target, VIEW_TYPE);
+      void vscode.commands.executeCommand("vscode.openWith", target, viewTypeFor(target));
     }),
   );
 }

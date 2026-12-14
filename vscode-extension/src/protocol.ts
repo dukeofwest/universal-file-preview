@@ -11,6 +11,34 @@
 /** Largest file handed to a preview, before its bytes are read into memory at all. */
 export const MAX_BYTES = 64 * 1024 * 1024;
 
+/** The document editor's identifier, which must match the one in package.json. */
+export const VIEW_TYPE = "universalFilePreview.preview";
+
+/**
+ * PDF's editor, contributed at `priority: "option"` rather than `"default"`.
+ *
+ * Priority is a property of a `customEditors` entry, not of a selector, so a format that must not
+ * take over its files needs an entry — and therefore a view type — of its own. PDF must not:
+ * VS Code 1.149 ships `vscode.pdfPreview`, a PDF.js viewer with text search, outline navigation,
+ * zoom, selectable text and links, while this extension *reads* a PDF rather than drawing it and
+ * says so on every document. Claiming `.pdf` by default would replace a better viewer with a worse
+ * one. At `"option"` the editor's own viewer stays the default and this one is reached
+ * deliberately, through *Reopen Editor With…* or the Open Preview command, for the thing it is
+ * actually better at: getting at a document's text.
+ *
+ * The other formats keep `"default"`, because the editor has no viewer for them to displace.
+ */
+export const PDF_VIEW_TYPE = "universalFilePreview.pdf";
+
+/**
+ * Which of the two editors opens a file. The Open Preview command has to name one, and naming the
+ * document editor for a PDF would fail: its selector does not match `.pdf`, so there would be no
+ * editor to open the file with.
+ */
+export function viewTypeFor(uri: { readonly path: string }): string {
+  return /\.pdf$/i.test(uri.path) ? PDF_VIEW_TYPE : VIEW_TYPE;
+}
+
 export type WebviewMessage =
   | { readonly type: "ready" }
   | { readonly type: "openInTextEditor" }

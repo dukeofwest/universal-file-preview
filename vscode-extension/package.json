@@ -73,7 +73,14 @@
           { "filenamePattern": "*.fodt" },
           { "filenamePattern": "*.odp" },
           { "filenamePattern": "*.otp" },
-          { "filenamePattern": "*.fodp" },
+          { "filenamePattern": "*.fodp" }
+        ]
+      },
+      {
+        "viewType": "universalFilePreview.pdf",
+        "displayName": "Universal File Preview (PDF text)",
+        "priority": "option",
+        "selector": [
           { "filenamePattern": "*.pdf" }
         ]
       }

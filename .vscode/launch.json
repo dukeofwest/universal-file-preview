@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Opens a second VS Code window with the extension loaded from `vscode-extension/`, built
+      // from source rather than installed from a .vsix. Use it to iterate: breakpoints in the
+      // extension host work here, and the webview has its own Developer Tools.
+      "name": "Run the file preview extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": ["--extensionDevelopmentPath=${workspaceFolder}/vscode-extension"],
+      "outFiles": ["${workspaceFolder}/vscode-extension/out/**/*.js"],
+      "preLaunchTask": "Build the extension"
+    },
+    {
+      // The same, with the generated sample documents already open as the window's folder, so
+      // there is something to preview without going looking for a file. The samples are built by
+      // `npm run build:pages`, or by the script the extension document names.
+      "name": "Run the extension on the samples",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode-extension",
+        "${workspaceFolder}/site/samples"
+      ],
+      "outFiles": ["${workspaceFolder}/vscode-extension/out/**/*.js"],
+      "preLaunchTask": "Build the extension"
+    }
+  ]
+}

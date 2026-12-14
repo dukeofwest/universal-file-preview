@@ -14,6 +14,42 @@
 			"command": "npm run demo",
 			"isBackground": true,
 			"group": "build"
+		},
+		{
+			// The extension vendors the library's build output, so the library is built first.
+			// This runs as a dependency of "Build the extension" rather than being chained with
+			// `&&`, which is a parse error in the Windows PowerShell that VS Code runs tasks in.
+			"label": "Build the library",
+			"type": "shell",
+			"command": "npm",
+			"args": ["run", "build"],
+			"windows": {
+				// npm's PowerShell shim is blocked by the default execution policy; the .cmd
+				// shim is not. See docs/vscode-extension.md.
+				"command": "npm.cmd"
+			},
+			"problemMatcher": ["$tsc"],
+			"presentation": {
+				"reveal": "silent",
+				"clear": true
+			}
+		},
+		{
+			"label": "Build the extension",
+			"detail": "Builds the library, then compiles the extension and vendors the library into it. Used by the Extension Development Host launch configurations.",
+			"dependsOn": ["Build the library"],
+			"dependsOrder": "sequence",
+			"type": "shell",
+			"command": "npm",
+			"args": ["run", "build:extension"],
+			"windows": {
+				"command": "npm.cmd"
+			},
+			"problemMatcher": ["$tsc"],
+			"presentation": {
+				"reveal": "silent",
+				"clear": true
+			}
 		}
 	]
 }

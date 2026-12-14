@@ -7,7 +7,7 @@ dependencies — and the package contents, the versioning decision and the known
 **Nothing in this document authorizes a release.** The versioning plan below has been approved, but
 the extension is not published and approving a version is not approving a publication.
 
-- Date of measurement: 2026-12-07
+- Date of measurement: 2026-12-07, with the editor-priority finding below added on 2026-12-10
 - Extension: `dukeofwest.universal-file-preview` 0.1.0 (versioned and dated; **not published**)
 - Library vendored into the package: `@dukeofwest/universal-file-preview@0.6.0`, recorded in the
   package at `media/vendor/VERSION`
@@ -45,11 +45,46 @@ fidelity, PDF is read rather than drawn, and no release has yet had users. A `0.
 that honestly. The Marketplace does not treat `0.x` differently from `1.x`.
 
 Acting on the decision changed one line: the extension changelog's `[Unreleased]` heading is now
-`0.1.0 - 2026-12-07`. No version number moved, in either package. What remains is to record the
+`0.1.0 - 2026-12-10`. No version number moved, in either package. What remains is to record the
 Marketplace status once the gallery confirms it — and the gallery has nothing to confirm yet.
 
 **Approving the versioning plan is not approving the release.** The extension is still unpublished
 and no step toward publishing has been taken.
+
+## Compatibility finding, 2026-12-10: PDF was claiming files it should not
+
+Found after the rest of this report was written, while answering a question about why the
+extension does not handle JPEG and GIF. It was the most serious thing this release had left.
+
+**VS Code 1.149 — days old, and the version this was verified on — ships a built-in PDF viewer.**
+`vscode.pdfPreview`, publisher `vscode`, bundling PDF.js: text search across a document, outline
+navigation, go-to-page, zoom, selectable text, links and Save As. This extension was contributing
+`.pdf` at `priority: "default"`, so installing it stood to replace that viewer with this one — a
+reader that states on every document that it is not page layout, draws no rules, tables or vector
+graphics, and substitutes the reader's own fonts. A strict downgrade, on the format most likely to
+be opened.
+
+The premise behind the original design had quietly expired. The measured fact was never wrong — a
+webview reports `navigator.pdfViewerEnabled` as `true` and then draws nothing — but the inference
+drawn from it was, because the editor's viewer renders *outside* a webview, where the probe could
+not see it. A conclusion about the environment outlived the environment.
+
+Fixed: `.pdf` is contributed at `priority: "option"`. The editor's viewer stays the default; this
+one is reached through *Reopen Editor With…* or the Open Preview command. Because priority belongs
+to a `customEditors` entry rather than to a selector, PDF needed an entry, a view type
+(`universalFilePreview.pdf`) and a display name of its own, with one provider registered under
+both view types. The twelve document formats keep `"default"` — the editor has no viewer for them
+to displace, and taking them over is the extension's whole purpose.
+
+Four tests were added, because nothing in the suite had covered the manifest's editor
+contributions at all: the priority of every format by name, that each contributed editor is one the
+code registers, and that the Open Preview command picks the editor whose selector matches the file.
+The priority assertion was mutation-checked — reverted to `"default"`, it fails.
+
+**Which editor would actually have won is still unmeasured.** Two custom editors both claiming
+`*.pdf`, and the built-in declares priority in a per-editor-kind form rather than as a plain
+string. Determining the outcome needs a PDF opened on screen, so it is a check below and not a
+claim here. The change makes the question moot either way.
 
 ## Test report
 
@@ -58,7 +93,7 @@ Every suite was run on the branch at `94272ea`, in the environment named above.
 | Suite | Command | Result |
 |---|---|---|
 | Library | `npm test` | **596 pass, 0 fail** (27.6 s) |
-| Extension | `npm run test:extension` | **34 pass, 0 fail** (0.3 s) |
+| Extension | `npm run test:extension` | **38 pass, 0 fail** |
 | Types | `npm run typecheck` | **clean** |
 | Security / DoS budget | `npm run test:security` | **1 pass, 1 fail** — a local timing failure; see below |
 | npm package contents | `npm pack --dry-run` | 326 files, 551.3 kB packed |
@@ -204,8 +239,8 @@ does not, and is the recommended route.
 
 ### The extension package
 
-`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 321,368 bytes, SHA-256
-`a7a6df809c3f2c78ad57b4ff5bf33858612337ddea5151f0a780b41f91d44986`.
+`vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix` — 323,276 bytes, SHA-256
+`53f2ca1897e14a8f59dde8093e4d14acd08dcd2d4050df4cc556ffa5ea851cae`.
 
 **Byte-reproducible**: every entry is dated to a fixed timestamp, and a full clean rebuild produced
 an identical hash. A published package can therefore be checked against a rebuild.
@@ -277,6 +312,14 @@ this review established:
   default for exactly this reason.
 - Workers may be unavailable in a webview; the page probes for one and falls back to main-thread
   parsing.
+- **PDF is not the default editor for `.pdf`**, by choice: VS Code's own viewer is, and this
+  preview is reached through *Reopen Editor With…* or the Open Preview command. On a VS Code older
+  than 1.149, which has no PDF viewer, that means a PDF takes one extra menu step rather than
+  opening in a preview automatically.
+- **Images are not claimed at all.** The library reads GIF, PNG, JPEG, WebP and SVG, and the
+  webview's registry would render them, but the editor displays images natively and better. A
+  decision, not a missing feature — and one no reader could previously infer, since the format
+  table simply does not mention images.
 - `.doc`, `.xls` and `.ppt` are detected but cannot be previewed.
 - Spreadsheet formulas are not recalculated; saved results are shown.
 - Charts are reported, not rendered, in every format.
@@ -290,17 +333,20 @@ The automated evidence is above. What remains needs a person looking at a screen
 has been done on the release candidate:
 
 1. **Open one real document of each family from the installed package** — `.docx`, `.xlsx`,
-   `.pptx`, an OpenDocument file and a `.pdf` — and confirm each renders and that the notice above
-   it is accurate.
-2. **Confirm the editor stays responsive** while a large document parses.
-3. **Check live reload**: save a change from another application and confirm the preview updates;
+   `.pptx` and an OpenDocument file — and confirm each renders and that the notice above it is
+   accurate.
+2. **Open a `.pdf` and confirm the editor's own viewer opens it**, not this one, and that
+   *Reopen Editor With… → Universal File Preview (PDF text)* then reaches this one. This is the
+   check for the 2026-12-10 finding above, and the only way to settle which editor wins.
+3. **Confirm the editor stays responsive** while a large document parses.
+4. **Check live reload**: save a change from another application and confirm the preview updates;
    delete the file and confirm the preview says so rather than showing something stale.
-4. **Check the way out**: confirm *Reopen Editor With…* returns to the text editor, and that a file
+5. **Check the way out**: confirm *Reopen Editor With…* returns to the text editor, and that a file
    the preview cannot show offers the same.
-5. **Confirm the gallery page** once uploaded: overview, changelog and licence tabs, the icon, and
+6. **Confirm the gallery page** once uploaded: overview, changelog and licence tabs, the icon, and
    every link.
 
-The package is installed locally and ready for steps 1–4:
+The package is installed locally and ready for steps 1–5:
 `code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"`.
 
 ## Authorization

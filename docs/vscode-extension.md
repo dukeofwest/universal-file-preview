@@ -29,6 +29,31 @@ The webview is treated as a boundary rather than as part of the extension:
 Those rules live in [`src/protocol.ts`](../vscode-extension/src/protocol.ts), away from the
 editor's API, so they can be tested without an editor.
 
+## Which files it claims, and which it leaves alone
+
+A custom editor takes files over. That makes "which formats does the library support" the wrong
+question to build the manifest from; the right one is **which files does this extension handle
+better than the editor already does.**
+
+| Files | Contributed at | Why |
+|---|---|---|
+| `.docx`, `.xlsx`, `.pptx` and the nine OpenDocument kinds | `priority: "default"` | VS Code has no viewer for them. Without this extension a reader gets a wall of ZIP bytes, so taking them over is the whole point. |
+| `.pdf` | `priority: "option"` | VS Code 1.149 ships `vscode.pdfPreview`, a PDF.js viewer with text search, outline navigation, zoom, selectable text and links. This extension *reads* a PDF rather than drawing it. Claiming `.pdf` by default would replace a better viewer with a worse one. |
+| GIF, PNG, JPEG, WebP, SVG | not claimed at all | The editor displays images natively, and better. The library reads all five and the webview's registry would render them, so this is a decision rather than a missing feature. |
+
+Priority is a property of a `customEditors` entry, not of a selector, so a format that must not
+take over its files needs an entry — and therefore a view type — of its own. That is why `.pdf` has
+`universalFilePreview.pdf` beside the document editor's `universalFilePreview.preview`, with a
+display name of its own so that *Reopen Editor With…* says which is which. One provider is
+registered under both view types, because the two differ only in priority.
+
+The view types and the rule that chooses between them live in
+[`src/protocol.ts`](../vscode-extension/src/protocol.ts) rather than in `extension.ts`, so that
+they can be tested without an editor. `packaging.test.mjs` asserts the priority of every format by
+name, that each contributed editor is one the code registers, and that the Open Preview command
+picks the editor whose selector matches the file — the command has to name a view type, and naming
+the document editor for a PDF would fail, because its selector no longer matches `.pdf`.
+
 ## Layout
 
 | Path | What it is |
@@ -55,7 +80,34 @@ npm run build:extension
 a `VERSION` file recording which library build was vendored. The webview loads that copy, so the
 extension runs the same code the npm package ships.
 
-Press <kbd>F5</kbd> in the repository to open an Extension Development Host with it loaded.
+## Running it by hand
+
+Two ways, and they prove different things.
+
+**The Extension Development Host**, for iterating on the extension's own code. Press <kbd>F5</kbd>
+in the repository and pick one of the two configurations in
+[`.vscode/launch.json`](../.vscode/launch.json): *Run the file preview extension*, or *Run the
+extension on the samples*, which opens `site/samples` as the new window's folder so there is
+something to preview without going looking. Both run the `Build the extension` task first, so the
+window always loads a current build. Breakpoints in the extension host work, and the webview has
+its own Developer Tools (*Developer: Open Webview Developer Tools*). This loads the extension from
+`vscode-extension/out`, **not** from a `.vsix`.
+
+**The packaged extension**, which is what a release candidate actually is:
+
+```sh
+npm run package:extension
+code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"
+```
+
+Then open a supported file in an ordinary window. This is the only route that exercises what a user
+would install — the packaging rules included, so a file left out of the package shows up here and
+nowhere else. Uninstall it from the Extensions view when finished, or it shadows the development
+host.
+
+Sample documents for either route live in `site/samples`, written by `npm run build:pages` (through
+`scripts/demo-samples.mjs`). Those cover DOCX, XLSX, PPTX, ODS, FODS and SVG; a check of the OT
+formats, ODP or PDF needs a file of your own, since the demo page does not publish one.
 
 ## Testing
 
@@ -63,7 +115,7 @@ Press <kbd>F5</kbd> in the repository to open an Extension Development Host with
 npm run test:extension
 ```
 
-This builds and then runs `vscode-extension/tests/*.test.mjs` — 34 tests, none of which needs an
+This builds and then runs `vscode-extension/tests/*.test.mjs` — 38 tests, none of which needs an
 editor:
 
 - **the webview boundary** (`extension.test.mjs`): only the three messages the extension sends
@@ -75,7 +127,11 @@ editor:
 - **the packaging rules** (`packaging.test.mjs`): what `.vscodeignore` lets into the package and
   what it must never let out, the glob semantics those decisions rest on, and the two XML documents
   a Marketplace reads — parsed with this project's own XML parser, so a document that is merely
-  plausible does not pass.
+  plausible does not pass;
+- **which files the extension claims** (`packaging.test.mjs`): the priority of every format by
+  name, so that `.pdf` cannot drift back to taking over from the editor's own viewer; that each
+  contributed editor is one the code actually registers, since a view type with no provider opens
+  to nothing; and that the Open Preview command picks the editor whose selector matches the file.
 
 What is deliberately **not** tested here is anything that needs a running editor — registering an
 editor, opening a panel. A test double of an editor would only prove that the double behaves as
@@ -158,10 +214,16 @@ Do not describe the extension as published until it is actually available in the
 
 These were measured in a VS Code webview, not assumed:
 
-- **`navigator.pdfViewerEnabled` is `true`, and the frame renders nothing.** Nothing throws, so
-  there is no failure to catch and fall back from — the panel is simply blank. The library's own
-  PDF reader is therefore the default, and `universalFilePreview.pdf.useBrowserViewer` exists for
-  an environment where the editor's viewer does work.
+- **`navigator.pdfViewerEnabled` is `true` inside a webview, and the frame renders nothing.**
+  Nothing throws, so there is no failure to catch and fall back from — the panel is simply blank.
+  That is why `universalFilePreview.pdf.useBrowserViewer` is off by default.
+
+  The conclusion once drawn from this was wrong, though, and is worth recording as a correction:
+  it was taken to mean the editor had no usable PDF rendering, and therefore that this extension's
+  reader was the best available. **VS Code 1.149 ships `vscode.pdfPreview`**, a PDF.js viewer with
+  text search, outline navigation, zoom, selectable text and links. It renders outside a webview,
+  which is why probing the webview never found it. The measurement held; the inference from it did
+  not. `.pdf` is contributed at `priority: "option"` as a result.
 - **Bytes crossing the message channel need an explicit plain `Uint8Array` copy.** On Node,
   `workspace.fs.readFile` returns a `Buffer`, and a `Buffer` crossing that channel is serialised to
   `{ type: "Buffer", data: [...] }` — a JSON array of numbers, which for a document of any size is

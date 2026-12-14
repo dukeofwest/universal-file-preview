@@ -25,6 +25,16 @@ says so.
 
 The full matrix, format by format, is in [`docs/format-support.md`][formats].
 
+### Images are deliberately left alone
+
+The library behind this extension also reads GIF, PNG, JPEG, WebP and SVG, and the extension
+could show them. It does not claim those files, on purpose: **VS Code displays images perfectly
+well already**, and its own viewer is the better one — it is built into the editor, it sizes and
+zooms, and it is what you already expect when you click a PNG. An extension that took image files
+over would be replacing something good with something merely adequate.
+
+So images are not a gap here. They are a job the editor had already done.
+
 ### PDF, specifically
 
 PDF is **read, not drawn**. The preview shows the page count, page sizes and rotation, the document
@@ -32,17 +42,29 @@ metadata, and each page's text placed where the document puts it — correct pos
 page geometry — using your own fonts in place of the document's. It draws no images, rules or
 vector graphics, and it tells you that on every document.
 
-A setting, `universalFilePreview.pdf.useBrowserViewer`, hands the file to the editor's own PDF
-viewer instead. It is **off by default**, and for a measured reason: a VS Code webview reports that
-it has a PDF viewer and then renders an empty frame. Nothing throws, so there is no failure to fall
-back from — the panel is simply blank. Turn the setting on only if your build of VS Code really
-does render a PDF in a webview, and turn it off again if the panel comes up empty.
+**This is not the default PDF viewer, and should not be.** VS Code 1.149 ships one of its own — a
+full PDF.js renderer with text search, outline navigation, zoom, selectable text and links — and
+for actually reading a PDF it wins outright. This extension's PDF editor is contributed as an
+*option* instead: to reach it, use **Reopen Editor With…** and choose *Universal File Preview (PDF
+text)*, or run the *Open Preview* command. Reach for it when you want a document's text pulled out
+and laid out as text, rather than a faithful page.
+
+If your VS Code is older than 1.149 and has no PDF viewer, this one is still here — it is simply
+one menu step away rather than automatic.
+
+A setting, `universalFilePreview.pdf.useBrowserViewer`, hands the file to a browser PDF viewer
+inside the preview's own webview instead. It is **off by default**, and for a measured reason: a
+VS Code webview reports that it has a PDF viewer and then renders an empty frame. Nothing throws,
+so there is no failure to fall back from — the panel is simply blank. It is also largely moot now
+that the editor has a real viewer outside the webview; prefer that.
 
 Encrypted PDFs are refused rather than partially shown.
 
 ## Using it
 
-Open a file of a supported type and the preview opens. That is the whole of it.
+Open a document of a supported type and the preview opens. That is the whole of it. **PDF is the
+one exception**: the editor's own viewer opens it, and this preview is reached through *Reopen
+Editor With…* or the *Open Preview* command. See [PDF, specifically](#pdf-specifically).
 
 To get back to the raw bytes, use **Reopen Editor With…** from the editor's title menu and choose
 the text editor; the preview also offers a button to do that whenever it cannot show a file.
@@ -80,7 +102,10 @@ Files are read from disk and rendered in the editor; nothing leaves the machine.
 
 - Documents are not paginated automatically: explicit page breaks start a new page, line-based
   pagination does not happen.
-- PDF text is shown with your fonts, not the document's, and PDF graphics are not drawn.
+- PDF text is shown with your fonts, not the document's, and PDF graphics are not drawn. The
+  editor's own PDF viewer opens PDFs by default; this one is an option you choose.
+- Images (GIF, PNG, JPEG, WebP, SVG) are not claimed, because the editor already shows them and
+  shows them better. The library can read them; the extension chooses not to.
 - `.doc`, `.xls` and `.ppt` (the pre-2007 binary formats) are detected but cannot be previewed.
 - Spreadsheet formulas are not recalculated; saved results are shown.
 - Charts are reported, not rendered, in every format.
