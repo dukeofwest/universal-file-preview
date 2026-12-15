@@ -1,17 +1,20 @@
 # Release report: Visual Studio Code extension 0.1.0
 
-A point-in-time record of what was verified before the extension's first release was proposed, and
-of what was not. It covers the three reports the release process asks for — tests, security and
-dependencies — and the package contents, the versioning decision and the known limitations.
+A point-in-time record of what was verified before the extension's first release, and of what was
+not. It covers the three reports the release process asks for — tests, security and dependencies —
+and the package contents, the versioning decision and the known limitations.
 
-**Nothing in this document authorizes a release.** The versioning plan below has been approved, but
-the extension is not published and approving a version is not approving a publication.
+**0.1.0 was published on 2026-12-15** and is live at
+[marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview](https://marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview).
+Everything below was written before that upload and is kept as written, including the parts that
+say a check had not been done. A release report that is edited to look better afterwards is worth
+nothing; what changed since is recorded under *Publication* at the end.
 
 - Date of measurement: 2026-12-07, with the editor-priority finding below added on 2026-12-10
-- Extension: `dukeofwest.universal-file-preview` 0.1.0 (versioned and dated; **not published**)
+- Extension: `dukeofwest.universal-file-preview` 0.1.0 (**published**)
 - Library vendored into the package: `@dukeofwest/universal-file-preview@0.6.0`, recorded in the
   package at `media/vendor/VERSION`
-- Branch: `vscode/phase-c` at `8fd689f`
+- Branch: `vscode/phase-c` at `8fd689f`, merged to `main` as `2923698`
 - Measured on: Windows 11, Node 22.23.4, npm 10.9.9, TypeScript 5.9.3, VS Code 1.149.0 (the PDF finding re-confirmed on 1.150.0)
 
 ## Scope: what is being released, and what is not
@@ -370,9 +373,97 @@ The package is installed locally and ready for steps 1–5:
 
 ## Authorization
 
-Publishing is a separate, explicit step and has not been taken. It needs a Personal Access Token
-from Azure DevOps scoped to **Marketplace → Manage**; that token is a secret and is never
-committed, never placed in the repository, and never pasted anywhere the packager can read it.
-
-Do not describe the extension as published until it is actually available in the Marketplace. See
+Publishing was a separate, explicit step, authorized by the maintainer and carried out by them: it
+needs a Personal Access Token from Azure DevOps scoped to **Marketplace → Manage**, and that token
+is a secret — never committed, never placed in the repository, never pasted anywhere the packager
+or this conversation could read it. The upload went through the publisher page, so no packaging
+dependency was introduced for it either. See
 [release-and-publishing.md](./release-and-publishing.md) for the procedure.
+
+## Publication, 2026-12-15
+
+What happened after the report above was written.
+
+The changelog was dated to the upload day **before** packaging, because the date sits inside a
+packaged file: dating it afterwards would leave the published bytes unable to match a rebuild. The
+package was then rebuilt — 323,641 bytes, SHA-256
+`4dbd7bbe528975fe05fc31966b124add77c78bada42a276206d505654128d854`, reproducible across a clean
+rebuild — the 38 extension tests re-run, and the artifact uploaded by hand.
+
+### Verified against the gallery, not assumed
+
+- The item page resolves (HTTP 200).
+- The gallery reports the extension as `validated, public` and version 0.1.0 as `validated`.
+- **The published package was downloaded back from the gallery and is byte-for-byte identical to a
+  rebuild from the working tree it was published from** — the same SHA-256 above. That rules out
+  the upload or the gallery having altered the artifact. It does **not** mean a third party can
+  reproduce it from a clone: see the line-endings finding below, which qualifies this.
+
+### The reproducibility claim was weaker than stated, and 0.1.0 cannot be rebuilt from a clone
+
+Checking a published package against a rebuild is the one guarantee this release leans on. The
+first attempt to repeat the check **failed**, and chasing it down showed the guarantee had never
+held the way it was written.
+
+A rebuild after an ordinary `git checkout` of `vscode-extension/README.md` produced `0204dec7…`
+against the published `4dbd7bbe…`. An entry-by-entry diff of the two archives showed a single
+difference: `extension/README.md`, 7043 bytes against 7168 — and 7168 − 7043 is 125, exactly the
+file's line count. The repository has `core.autocrlf=true` and had no `.gitattributes`, so git
+converts packaged text files to CRLF on checkout, while the package had been built from a working
+tree holding LF. **The packer writes each file's bytes as it finds them, so the archive's hash
+depends on line endings that git decides at checkout time.**
+
+Then the same scan found a second case pointing the other way: `LICENSE`, which is copied into the
+package at pack time, was **CRLF** in the working tree the release was published from. So 0.1.0's
+published bytes correspond to a tree holding:
+
+| File | As published |
+|---|---|
+| `vscode-extension/README.md` | LF |
+| `LICENSE` | CRLF |
+
+That mixture is an accident of this machine's history and **no checkout reproduces it**. Rebuilt
+from a clean clone with the packaged files pinned to LF, the package is `f50a5a33…`, not
+`4dbd7bbe…`.
+
+**So the earlier statement in this report was too strong.** What was verified is that the published
+artifact is byte-for-byte identical to a rebuild *from the working tree it was published from* —
+which rules out the upload or the gallery altering it, and nothing more. A third party cloning this
+repository cannot independently reproduce 0.1.0. To check 0.1.0 specifically, they would have to
+convert `LICENSE` to CRLF and leave `README.md` as LF, which is a recipe rather than a property.
+
+[`.gitattributes`](../.gitattributes) now pins the packaged files to `eol=lf`, and a
+delete-and-re-checkout followed by a rebuild was confirmed to produce a stable result. **From the
+next version the package will be reproducible from any clone, on any platform**; 0.1.0 is not, and
+saying otherwise would make the guarantee decorative.
+
+Worth stating plainly: this was found by trying the check, not by reasoning about it, and it was
+found immediately after the claim had been written into three documents. "The same inputs give the
+same bytes" was true all along — the mistake was assuming a clone gives the same inputs, and never
+testing it.
+
+### A record in the gallery is not availability
+
+Immediately after the upload the gallery API already listed the extension with the correct
+publisher and version, while:
+
+- the public item page returned **404**,
+- the version carried **no `validated` flag**,
+- and `code --install-extension dukeofwest.universal-file-preview` failed with *"Extension not
+  found"*.
+
+It became available a few minutes later. The lesson for the next release is that the gallery query
+is the signal that lies: check the item page, and treat the flags as the authority. The project's
+rule — do not describe a version as published until it is actually available — exists because this
+gap is real and easy to mistake for success.
+
+### Still not done
+
+The three manual checks above (3, 4 and 5 — responsiveness under a large document, live reload and
+delete, and the route back to the text editor) were **not** completed before the upload. They are
+confirmations rather than open questions, and nothing in the automated evidence suggests a problem,
+but this report does not claim they were done. Check 6, the gallery page itself, is now possible
+and has not been walked through either.
+
+No npm release accompanied this: the library stays at the already-published `0.6.0`, which this
+branch does not change.

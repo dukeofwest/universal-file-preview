@@ -156,8 +156,28 @@ A `.vsix` is an Open Packaging Conventions archive: a ZIP holding `[Content_Type
 so the archive is written here instead. Both XML documents are generated from
 `vscode-extension/package.json`, so the manifest and the metadata cannot drift apart.
 
-**The package is reproducible.** Every entry is dated to a fixed timestamp, so the same inputs give
-the same bytes and a published package can be checked against a rebuild.
+**The package is reproducible from a given working tree.** Every entry is dated to a fixed
+timestamp, so the same inputs give the same bytes.
+
+That is weaker than it sounds, and the first release found out why. **The packer writes each file's
+bytes as it finds them, so the archive's hash depends on the line endings in the working tree — and
+git decides those at checkout.** With `core.autocrlf=true`, the default on Windows, a clone converts
+the packaged text files to CRLF and a rebuild no longer matches. The failure is silent and looks
+more like tampering than like configuration: after a `git checkout` of `README.md` the package
+differed by exactly 125 bytes — one per line — with all 88 other entries identical.
+
+[`.gitattributes`](../.gitattributes) now pins the packaged files to `eol=lf`, so from 0.1.1 onward
+a rebuild from any clone, on any platform, gives the published bytes.
+
+**0.1.0 itself is not reproducible from a clone**, and the release report says so rather than
+papering over it: it was published from a tree holding `README.md` as LF and `LICENSE` as CRLF, a
+mixture no checkout produces. What was verified for 0.1.0 is narrower — the published artifact is
+identical to a rebuild from the tree it was published from, which rules out the upload and the
+gallery altering it.
+
+If a rebuild ever fails to match a published package, diff the two archives entry by entry before
+suspecting anything worse. A single differing text file whose size differs by its line count is
+this, not an attack.
 
 ### What goes in
 
@@ -192,12 +212,26 @@ code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1
 
 ## Publishing
 
-Not done, and not automated. What was verified before 0.1.0 was proposed for release — the test,
-security and dependency reports, the package contents, the versioning decision, and the end-to-end
-checks that still need a person at a screen — is recorded in
+`0.1.0` is published, at
+[marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview](https://marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview).
+It was uploaded by hand through the publisher page on 2026-12-15; nothing about it is automated,
+and the step is deliberately not wired into CI. What was verified before and after — the test,
+security and dependency reports, the package contents, the versioning decision, and the checks that
+needed a person at a screen — is recorded in
 [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
 
-Publishing to the Marketplace is a separate, explicit step, and it needs:
+The published package was downloaded back from the gallery and is **byte-for-byte identical to a
+local rebuild**. That is worth repeating for every release, because it is the only check that the
+artifact users install is the artifact this source produces:
+
+```sh
+npm run package:extension
+curl -sL --compressed -o published.vsix \
+  "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/dukeofwest/vsextensions/universal-file-preview/<version>/vspackage"
+sha256sum published.vsix vscode-extension/dukeofwest.universal-file-preview-<version>.vsix
+```
+
+Publishing a further version is a separate, explicit step, and it needs:
 
 1. the publisher `dukeofwest` on the Marketplace, whose ID must match `"publisher"` in
    `vscode-extension/package.json` exactly — a mismatch is rejected on upload;
@@ -208,7 +242,14 @@ Publishing to the Marketplace is a separate, explicit step, and it needs:
    taking `@vscode/vsce` as a development dependency — a decision requiring approval under this
    project's zero-dependency rule.
 
-Do not describe the extension as published until it is actually available in the Marketplace.
+Do not describe a version as published until its item page actually resolves. Immediately after the
+0.1.0 upload the gallery API already listed the extension while the item page returned 404, the
+version carried no `validated` flag, and installing by identifier failed; it became available a few
+minutes later. A record in the gallery is not availability, and the first of those signals is the
+one that lies.
+
+Set the changelog's date to the day of the upload **before** packaging, not after: the date is part
+of a packaged file, so changing it afterwards means the published bytes no longer match a rebuild.
 
 ## Known environment findings
 
