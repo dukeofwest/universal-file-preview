@@ -91,10 +91,26 @@ dependency reports and the end-to-end checks that still need a person at a scree
 records the determination that **the npm library needs no new version** for this release: `src/`,
 `tests/`, `styles.css` and the lockfile are byte-identical to the published `v0.6.0`.
 
-- Marketplace status: **not published**. A publisher account exists at
-  [marketplace.visualstudio.com/manage/publishers/dukeofwest](https://marketplace.visualstudio.com/manage/publishers/dukeofwest),
-  which reserves the identity and nothing more. Do not describe the extension as published until it
-  is actually available in the Marketplace.
+- Marketplace status: `0.1.0` is **published** at
+  [marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview](https://marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview),
+  uploaded on 2026-12-15 through the publisher page and verified against the gallery rather than
+  assumed: the item page resolves, the gallery reports the version as `validated` and the extension
+  as `validated, public`, and **the published package was downloaded back and is byte-for-byte
+  identical to a rebuild from the working tree it was published from** — SHA-256
+  `4dbd7bbe528975fe05fc31966b124add77c78bada42a276206d505654128d854`, 323,641 bytes. That rules out
+  the upload or the gallery having altered the artifact.
+
+  It does not go further than that, and the release report explains why: 0.1.0 was published from a
+  tree holding `vscode-extension/README.md` as LF and `LICENSE` as CRLF, a mixture no checkout
+  reproduces, because the packaged files' line endings were not pinned until afterwards. A clean
+  clone rebuilds to `f50a5a33…` instead. `.gitattributes` fixes this, so **from 0.1.1 a rebuild
+  from any clone will match the published package** — which is the check worth having, and the one
+  to repeat on every release.
+
+  Immediately after the upload the gallery listed the extension while the item page still returned
+  404 and the version carried no `validated` flag; it became available a few minutes later. A
+  record in the gallery is therefore not availability. Do not describe a future version as
+  published until its item page resolves.
 - Extension identifier: `dukeofwest.universal-file-preview`. The `"publisher"` field in
   `vscode-extension/package.json` must match the Marketplace publisher ID exactly, or an upload is
   rejected.

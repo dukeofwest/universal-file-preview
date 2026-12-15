@@ -174,13 +174,30 @@ which previews Word documents, spreadsheets, presentations and PDFs inside the e
 duplicates no parsing or rendering logic: the extension host reads bytes and nothing else, and a
 sandboxed webview does the document work through this library.
 
+Install it from the Marketplace:
+
+```sh
+code --install-extension dukeofwest.universal-file-preview
+```
+
+or from its page, [Universal File Preview](https://marketplace.visualstudio.com/items?itemName=dukeofwest.universal-file-preview).
+
+PDFs are the one exception to "it just opens": VS Code has its own PDF viewer and it is the better
+one for reading a page, so this extension offers `.pdf` through *Reopen Editor With…* rather than
+taking it over. Images are left to the editor entirely, for the same reason.
+
+To build and install it from source instead:
+
 ```sh
 npm run package:extension
 code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"
 ```
 
-It is **not yet published to the Marketplace**. Building, testing, packaging and the environment
-findings behind it are in [the extension document](./docs/vscode-extension.md).
+That build is reproducible from a given working tree, and the published 0.1.0 was checked against
+one. Note the limit, recorded honestly in the docs: 0.1.0 cannot be rebuilt bit-for-bit from a
+fresh clone, because the packaged files' line endings were not pinned until afterwards. Building,
+testing, packaging and the environment findings behind it are in
+[the extension document](./docs/vscode-extension.md).
 
 ## Supported formats
 

@@ -1,0 +1,21 @@
+# Line endings for the files that go into the Visual Studio Code extension package.
+#
+# The .vsix is built to be reproducible: the same inputs must give the same bytes, so that a
+# published package can be checked against a rebuild. The packer writes each file's bytes as it
+# finds them, which makes the package's hash depend on the line endings in the working tree — and
+# those are decided by git on checkout. With `core.autocrlf=true`, which is the default on Windows,
+# a clone converts these files to CRLF and the rebuild no longer matches what was published.
+#
+# This was not theoretical: the 0.1.0 package was published from a working tree holding LF, and the
+# first rebuild after a `git checkout` of README.md differed by exactly 125 bytes — one per line.
+# Pinning these to LF makes the build reproducible on any platform.
+#
+# Only the packaged files need this. `out/` and `media/` are build output that git never touches,
+# and LICENSE is copied into the package at pack time.
+LICENSE                       text eol=lf
+vscode-extension/README.md    text eol=lf
+vscode-extension/CHANGELOG.md text eol=lf
+vscode-extension/package.json text eol=lf
+
+# The icon is generated, and must never be line-ending converted.
+vscode-extension/icon.png      binary
