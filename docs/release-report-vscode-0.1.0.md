@@ -350,8 +350,9 @@ this review established:
 
 ## Before authorizing the release
 
-The automated evidence is above. What remains needs a person looking at a screen, and nothing here
-has been done on the release candidate:
+The automated evidence is above. These needed a person looking at a screen, and none of them had
+been done when this list was written. All but the last have since been done, each marked with the
+date it was actually carried out rather than struck from the list:
 
 1. **Open one real document of each family from the installed package** — `.docx`, `.xlsx`,
    `.pptx` and an OpenDocument file — and confirm each renders and that the notice above it is
@@ -360,15 +361,19 @@ has been done on the release candidate:
    *Reopen Editor With… → Universal File Preview (PDF text)* then reaches this one.~~ **Done,
    2026-12-14** — the default from the activation log, the menu path and its rendering on screen.
    See the compatibility finding above.
-3. **Confirm the editor stays responsive** while a large document parses.
-4. **Check live reload**: save a change from another application and confirm the preview updates;
-   delete the file and confirm the preview says so rather than showing something stale.
-5. **Check the way out**: confirm *Reopen Editor With…* returns to the text editor, and that a file
-   the preview cannot show offers the same.
+3. ~~**Confirm the editor stays responsive** while a large document parses.~~ **Done, 2026-12-16.**
+4. ~~**Check live reload**: save a change from another application and confirm the preview updates;
+   delete the file and confirm the preview says so rather than showing something stale.~~ **Done,
+   2026-12-16.**
+5. ~~**Check the way out**: confirm *Reopen Editor With…* returns to the text editor, and that a
+   file the preview cannot show offers the same.~~ **Done, 2026-12-16.**
 6. **Confirm the gallery page** once uploaded: overview, changelog and licence tabs, the icon, and
-   every link.
+   every link. **Still outstanding.**
 
-The package is installed locally and ready for steps 1–5:
+Checks 3 to 5 were done after the upload rather than before it; see *The manual checks* below.
+Check 1 was done on `.docx` during the editor-choice work and not walked through for every family.
+
+The package is installed locally:
 `code --install-extension "vscode-extension/dukeofwest.universal-file-preview-0.1.0.vsix"`.
 
 ## Authorization
@@ -457,13 +462,21 @@ is the signal that lies: check the item page, and treat the flags as the authori
 rule — do not describe a version as published until it is actually available — exists because this
 gap is real and easy to mistake for success.
 
-### Still not done
+### The manual checks, completed after the upload
 
-The three manual checks above (3, 4 and 5 — responsiveness under a large document, live reload and
-delete, and the route back to the text editor) were **not** completed before the upload. They are
-confirmations rather than open questions, and nothing in the automated evidence suggests a problem,
-but this report does not claim they were done. Check 6, the gallery page itself, is now possible
-and has not been walked through either.
+Checks 3, 4 and 5 — the editor staying responsive while a large document parses, live reload and
+delete, and the route back to the text editor — were **not** done before the upload. They were
+carried out afterwards, by the maintainer, on 2026-12-16, and **all three passed**.
+
+That ordering is recorded rather than tidied away. The release went out with those confirmations
+outstanding; they are confirmations rather than open questions, and nothing in the automated
+evidence suggested a problem, but a published version that had not been opened by hand is a thing
+worth being able to see in the record. For the next release they belong before the upload, not
+after it.
+
+With check 2 (the PDF editor choice) verified earlier, every item on that list except check 6 is
+now done. Check 6, walking through the gallery page itself — overview, changelog and licence tabs,
+the icon and every link — has still not been done.
 
 No npm release accompanied this: the library stays at the already-published `0.6.0`, which this
 branch does not change.
