@@ -16,7 +16,34 @@ import { makeZip } from "./helpers/zip.mjs";
 const MiB = 1024 * 1024;
 const big = Buffer.alloc(32 * MiB - 64); // just under the per-part limit; deflates to about 32 KiB
 const failsWith = (code, pattern) => error => error?.name === "PreviewError" && error.code === code && pattern.test(error.message);
-const rssGrowth = (work) => { globalThis.gc?.(); const before = process.memoryUsage().rss, result = work(); return { result, growth: process.memoryUsage().rss - before }; };
+/**
+ * Every ZIP entry a parse decompresses, counted by path.
+ *
+ * `ZipArchive.read` is the one place an entry's bytes are produced: it inflates on each call and
+ * caches nothing of its own, so counting calls counts decompressions exactly. `package-reader.ts`
+ * is its only importer, and ES modules are shared, so the parser sees this patch.
+ *
+ * The three tests below used to infer the same thing from the process's resident set size, which
+ * measured a consequence of the property rather than the property, and depended on when the garbage
+ * collector happened to run — so on a shared CI runner it flaked (130 MiB against a 100 MiB
+ * threshold, passing on an unchanged re-run). The `globalThis.gc?.()` it called to steady itself is
+ * undefined unless node is started with `--expose-gc`, so that hint never fired at all. Counting
+ * the decompressions is deterministic, and it fails with the path that was read rather than with a
+ * number of megabytes that has to be interpreted.
+ */
+function decompressions(work) {
+  const original = ZipArchive.prototype.read;
+  const counts = new Map();
+  ZipArchive.prototype.read = function (path) {
+    counts.set(path, (counts.get(path) ?? 0) + 1);
+    return original.call(this, path);
+  };
+  try {
+    return { result: work(), counts };
+  } finally {
+    ZipArchive.prototype.read = original;
+  }
+}
 const IMAGE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
 // ------------------------------------------------------------------------------------------------
@@ -32,11 +59,11 @@ test("a DOCX with 1,000 relationships and 1,000 uses of one 32 MiB image decompr
     "word/media/a.png": big,
   }, { deflate: true });
   assert.ok(file.length < 100_000, `fixture is small (${file.length} bytes)`);
-  const started = performance.now(), { result: model, growth } = rssGrowth(() => parseDocx(new Uint8Array(file), "x.docx"));
+  const started = performance.now(), { result: model, counts } = decompressions(() => parseDocx(new Uint8Array(file), "x.docx"));
   const images = model.blocks.flatMap(block => block.type === "paragraph" ? block.value.runs.filter(run => run.image) : []).map(run => run.image.bytes);
   assert.equal(images.length, 1000);
   assert.ok(images.every(bytes => bytes === images[0]), "every use shares one decompressed copy");
-  assert.ok(growth < 200 * MiB, `memory grew ${Math.round(growth / MiB)} MiB`);
+  assert.equal(counts.get("word/media/a.png"), 1, `the 32 MiB image was decompressed ${counts.get("word/media/a.png")} times`);
   assert.ok(performance.now() - started < 5000);
 });
 
@@ -52,9 +79,11 @@ const nineImageDocx = () => nineImages ??= makeZip({
 }, { deflate: true });
 
 test("unused DOCX media is never decompressed", () => {
-  // Eager reading would exceed the budget and throw; lazy reading never touches the media.
-  const { growth } = rssGrowth(() => parseDocx(new Uint8Array(nineImageDocx()), "x.docx"));
-  assert.ok(growth < 100 * MiB, `memory grew ${Math.round(growth / MiB)} MiB for 288 MiB of unused media`);
+  // Eager reading would exceed the budget and throw; lazy reading never touches the media. The
+  // nine images are declared as relationships but referenced by nothing in the document.
+  const { counts } = decompressions(() => parseDocx(new Uint8Array(nineImageDocx()), "x.docx"));
+  const media = [...counts.keys()].filter(path => path.startsWith("word/media/")).sort();
+  assert.deepEqual(media, [], `288 MiB of unused media should never be read, but ${media.join(", ")} was`);
 });
 
 test("a PPTX listing one slide 10,000 times parses it once", () => {
@@ -67,9 +96,10 @@ test("a PPTX listing one slide 10,000 times parses it once", () => {
     "ppt/slides/_rels/slide1.xml.rels": `<Relationships><Relationship Id="i1" Type="${IMAGE_REL}" Target="../media/a.png"/></Relationships>`,
     "ppt/media/a.png": big,
   }, { deflate: true });
-  const started = performance.now(), { result: model, growth } = rssGrowth(() => parsePptx(new Uint8Array(file), "x.pptx"));
+  const started = performance.now(), { result: model, counts } = decompressions(() => parsePptx(new Uint8Array(file), "x.pptx"));
   assert.equal(model.slides.length, 1);
-  assert.ok(growth < 200 * MiB, `memory grew ${Math.round(growth / MiB)} MiB`);
+  assert.equal(counts.get("ppt/slides/slide1.xml"), 1, `the slide was decompressed ${counts.get("ppt/slides/slide1.xml")} times`);
+  assert.equal(counts.get("ppt/media/a.png"), 1, `its 32 MiB image was decompressed ${counts.get("ppt/media/a.png")} times`);
   assert.ok(performance.now() - started < 5000);
 });
 
