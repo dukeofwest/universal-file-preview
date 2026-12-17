@@ -35,6 +35,8 @@ Anything that needs a running editor — registering an editor, opening a panel 
 
 The results of every suite as run for the extension's 0.1.0 release candidate, including the one timing-sensitive security test that fails on a slow machine and passes in CI, are recorded in [the 0.1.0 release report](./release-report-vscode-0.1.0.md).
 
+That report also lists, under *Editor behaviour this release never tested*, the editor-level cases that have **no** coverage — several documents open at once, closing and reopening, file rename, a malformed document's failure path, resource disposal across many open and close cycles, and local resource access — together with why driving the editor from the command line cannot settle them. None is known to be broken; none has been exercised. Read it before assuming the extension is covered as thoroughly as the library.
+
 ## Browser regression (manual)
 
 `scripts/browser-regression.mjs` renders the demo samples and synthetic OOXML fixtures in a local headless Edge or Chrome (through the DevTools protocol, with no added dependencies). It compares the DOM, stylesheet, and screenshot of each case, in en-US and de-DE, against a baseline:

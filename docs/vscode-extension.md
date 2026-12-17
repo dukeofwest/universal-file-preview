@@ -137,6 +137,14 @@ What is deliberately **not** tested here is anything that needs a running editor
 editor, opening a panel. A test double of an editor would only prove that the double behaves as
 written, so those are exercised by hand in the Extension Development Host instead.
 
+Be honest about what that means in practice: for 0.1.0 several of them were **not exercised at all**,
+by hand or otherwise — several documents open at once, closing and reopening, file rename, a
+malformed document's failure path, resource disposal across many open and close cycles, and local
+resource access. None is known to be broken; none has been checked. They are listed, with the reason
+each stayed open, under *Editor behaviour this release never tested* in
+[the 0.1.0 release report](./release-report-vscode-0.1.0.md). "Exercised by hand" is a plan, and it
+only counts once somebody has done it.
+
 > On Windows PowerShell, `npm run` may fail with `npm.ps1 cannot be loaded because running scripts
 > is disabled on this system`. That is the execution policy, not npm. Use `npm.cmd run ...`, or set
 > `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` yourself.

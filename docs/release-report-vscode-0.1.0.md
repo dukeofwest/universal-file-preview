@@ -480,3 +480,42 @@ the icon and every link — has still not been done.
 
 No npm release accompanied this: the library stays at the already-published `0.6.0`, which this
 branch does not change.
+
+### Editor behaviour this release never tested
+
+The six checks above are this report's own list. The roadmap's §7.2 asks for seventeen, and the
+difference was not written down anywhere until it was audited on 2026-12-17. It is recorded here
+because "all known limitations are documented" is a condition of done, and an undocumented gap in
+testing is the kind of limitation that is easiest to lose.
+
+Covered, by the automated suites or by hand: installation and activation; opening supported files
+(`.docx` and `.pdf` only — see below); file changes; file deletion; webview message validation;
+Content Security Policy content; large-file handling; extension-host responsiveness; PDF preview in
+the environment where it is advertised; and documenting the environments that cannot be tested.
+
+**Not covered.** None of these is known or suspected to be broken. They were never exercised, which
+is a weaker statement than "they work" and a different one from "they fail":
+
+| Case | Why it is open |
+|---|---|
+| Opening **unsupported** files | **Closed 2026-12-17**: a `.txt` and a `.zip` both left the extension dormant, with a supported `.odt` activating it as a positive control. |
+| **Multiple** documents open at once | Never exercised. |
+| **Closing and reopening** documents | Never exercised. |
+| File **rename** | Never exercised against a real rename. `onDidDelete` carries logic specifically for the write-and-rename most applications save with — it confirms a delete against the file system before reporting it — and that logic has unit coverage of its parts but has never met an actual rename in a running editor. |
+| **Malformed** documents, in the editor | The library refuses them correctly (`invalid-file`, covered by its own suites). What is untested is the extension's own failure path: that the webview reports it and offers the text editor instead of leaving a blank panel. |
+| **Resource disposal** across many open and close cycles | §5.5 asks for no memory leaks when a reader opens and closes many documents. Never measured. `retainContextWhenHidden` is false and each read carries a generation mark, which is the design intent, not evidence. |
+| **Local resource access** | `localResourceRoots` is set to the extension's own `media` directory and asserted in code, but never probed empirically from inside a webview. |
+| **Rendering** of `.xlsx`, `.pptx` and the OpenDocument formats | Confirmed for `.docx` and `.pdf` only. The others parse in the library's tests and open in the editor without error, but nobody has looked at one on screen. |
+
+The reason most of these stayed open is worth recording too, because it will apply again. Once the
+extension has activated in a window, **normal operation logs nothing**, and a custom editor leaves
+no trace in the logs other extensions keep — so driving the editor from the command line and reading
+logs can prove a crash but cannot prove a case ran at all. An attempt on 2026-12-17 to check the
+rename, the malformed documents and several open documents that way produced five apparent passes
+that were all vacuous, and they are not recorded as passes.
+
+What would make these testable is instrumenting the extension and running it under
+`code --extensionDevelopmentPath`, which launches the Extension Development Host from the command
+line. That was proposed and deliberately declined as more work than the five minutes the checks take
+by hand. Doing them by hand before the next upload is the cheaper answer; building the harness is
+the answer if they should be automated.
